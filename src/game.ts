@@ -12,6 +12,8 @@ import {
   sortingReward,
 } from "./minigames";
 import type { MiniGameKind, MiniGameState } from "./minigames";
+import { freshSlotMachine, SLOT_COST, SLOT_SPIN_SECONDS, slotPayout, spinReels } from "./slots";
+import type { SlotMachineState } from "./slots";
 import {
   bodyMeta,
   buildCastle,
@@ -44,6 +46,10 @@ export class Game {
   private miniGames: Record<Side, MiniGameState> = {
     left: freshMiniGame(),
     right: freshMiniGame(),
+  };
+  private slots: Record<Side, SlotMachineState> = {
+    left: freshSlotMachine(),
+    right: freshSlotMachine(),
   };
   private players: Record<Side, PlayerState> = { left: freshPlayer(), right: freshPlayer() };
   private phase: Phase = "menu";
@@ -80,6 +86,7 @@ export class Game {
     this.rouletteResult = null;
     this.rouletteSequence = 0;
     this.miniGames = { left: freshMiniGame(), right: freshMiniGame() };
+    this.slots = { left: freshSlotMachine(), right: freshSlotMachine() };
     this.destroyed.clear();
     this.engine = this.createWorld();
     this.start();
@@ -151,6 +158,8 @@ export class Game {
         return this.upgrade(side, command.upgrade);
       case "roulette":
         return this.roulette(side, command.color, command.stake);
+      case "slotSpin":
+        return this.spinSlots(side);
       case "miniGameStart":
         return this.startMiniGame(side, command.game);
       case "miniGameSort":
@@ -189,6 +198,21 @@ export class Game {
       payout > 0
         ? `Рулетка: ${number} ${rouletteColorName(rouletteColor(number))} — выплата ${payout} золота`
         : `Рулетка: ${number} ${rouletteColorName(rouletteColor(number))} — ставка проиграла`;
+    return true;
+  }
+
+  private spinSlots(side: Side): boolean {
+    const player = this.players[side];
+    const machine = this.slots[side];
+    if (machine.spinning > 0 || player.gold < SLOT_COST) return false;
+
+    const reels = spinReels(this.random);
+    player.gold -= SLOT_COST;
+    machine.spinId += 1;
+    machine.reels = reels;
+    machine.spinning = SLOT_SPIN_SECONDS;
+    machine.pendingPayout = slotPayout(reels);
+    this.event = `${side === "left" ? "Левый" : "Правый"} автомат: вращение началось`;
     return true;
   }
 
@@ -336,6 +360,7 @@ export class Game {
     this.remaining = Math.max(0, this.remaining - delta);
     this.rouletteCooldown = Math.max(0, this.rouletteCooldown - delta);
     this.stepMiniGames(delta);
+    this.stepSlots(delta);
     for (const side of ["left", "right"] as const) {
       const player = this.players[side];
       player.gold += (3 + player.economyLevel * 2) * delta;
@@ -365,6 +390,30 @@ export class Game {
     const leftCore = getCore(this.engine, "left");
     const rightCore = getCore(this.engine, "right");
     if (!leftCore || !rightCore || this.remaining <= 0.0001) this.finish(leftCore, rightCore);
+  }
+
+  private stepSlots(delta: number): void {
+    for (const side of ["left", "right"] as const) {
+      const machine = this.slots[side];
+      if (machine.spinning <= 0) continue;
+      machine.spinning = Math.max(0, machine.spinning - delta);
+      if (machine.spinning > 0) continue;
+
+      const payout = machine.pendingPayout;
+      machine.pendingPayout = 0;
+      this.players[side].gold += payout;
+      machine.lastResult = {
+        id: machine.spinId,
+        reels: [...machine.reels],
+        stake: SLOT_COST,
+        payout,
+      };
+      const combination = machine.reels.join(" · ");
+      this.event =
+        payout > 0
+          ? `${side === "left" ? "Левый" : "Правый"} автомат: выигрыш ${payout} золота`
+          : `${side === "left" ? "Левый" : "Правый"} автомат: ${combination} — без выигрыша`;
+    }
   }
 
   private finish(left: Matter.Body | undefined, right: Matter.Body | undefined): void {
@@ -411,6 +460,7 @@ export class Game {
       rouletteCooldown: this.rouletteCooldown,
       rouletteResult: this.rouletteResult,
       miniGames: structuredClone(this.miniGames),
+      slots: structuredClone(this.slots),
     };
   }
 }

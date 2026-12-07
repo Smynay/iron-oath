@@ -86,6 +86,31 @@ export function appTemplate(): string {
           </div>
         </section>
 
+        <section class="slots-panel" aria-label="Автомат со слотами">
+          <div class="section-heading">
+            <h2>Автомат удачи</h2>
+            <span>КРУТКА 10 ЗОЛОТА · ВЫИГРЫШИ</span>
+          </div>
+          <div class="slots-content">
+            <div class="slots-prizes">
+              <span><b>💎 💎 💎</b><strong>1000</strong></span>
+              <span><b>👑 👑 👑</b><strong>250</strong></span>
+              <span><b>♦️ ♦️ ♦️</b><strong>100</strong></span>
+              <span><b>🍒 🍒 🍒</b><strong>50</strong></span>
+              <span><b>💎 💎 ·</b><strong>30</strong></span>
+              <span><b>любые 2 одинаковых</b><strong>15</strong></span>
+            </div>
+            <div class="slots-controls">
+              <p id="slots-status" class="slots-status">Три одинаковых символа — крупный выигрыш</p>
+              <p id="slots-result" class="slots-result" aria-live="polite">Ждём первую крутку — пусть удача улыбнётся</p>
+              <button id="slot-spin" class="slot-lever" data-slot-spin aria-label="Крутить автомат за 10 золота" disabled>
+                <i class="ph ph-arrows-clockwise" aria-hidden="true"></i>
+                <span id="slot-spin-label">ДЁРНУТЬ РЫЧАГ · 10</span>
+              </button>
+            </div>
+          </div>
+        </section>
+
         <section class="minigames-panel" aria-label="Мини-игры за золото">
           <div class="section-heading">
             <h2>Игры за золото</h2>

@@ -38,6 +38,22 @@ function snapshotAt(x: number, clicks: number): GameSnapshot {
     rouletteCooldown: 0,
     rouletteResult: null,
     miniGames: { left: freshMiniGame(), right: freshMiniGame() },
+    slots: {
+      left: {
+        spinId: 0,
+        reels: ["cherry", "diamond", "crown"],
+        spinning: 0,
+        pendingPayout: 0,
+        lastResult: null,
+      },
+      right: {
+        spinId: 0,
+        reels: ["cherry", "diamond", "crown"],
+        spinning: 0,
+        pendingPayout: 0,
+        lastResult: null,
+      },
+    },
   };
 }
 

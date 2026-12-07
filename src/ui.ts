@@ -6,6 +6,7 @@ import { ROULETTE_WHEEL, rouletteColor, rouletteColorName } from "./roulette";
 import type { RouletteColor } from "./roulette";
 import { MINI_GAME_COLORS, freshMiniGame } from "./minigames";
 import type { MiniGameColor, MiniGameKind, MiniGameState } from "./minigames";
+import { SLOT_COST } from "./slots";
 
 export type UiAction =
   | "training"
@@ -31,6 +32,7 @@ export interface UiHandlers {
   action: (action: UiAction) => void;
   minigame: (command: GameCommand) => void;
   roulette: (color: RouletteColor, stake: number) => void;
+  slotSpin: () => void;
   weapon: (weapon: WeaponId) => void;
   upgrade: (upgrade: UpgradeId) => void;
 }
@@ -40,6 +42,15 @@ function byId<T extends HTMLElement>(id: string): T {
   if (!element) throw new TypeError(`Элемент #${id} не найден`);
   return element as T;
 }
+
+const slotSymbolLabel = {
+  diamond: "💎",
+  crown: "👑",
+  ruby: "♦️",
+  cherry: "🍒",
+  horseshoe: "♞",
+  bell: "🔔",
+} as const;
 
 export class UI {
   readonly canvas: HTMLCanvasElement;
@@ -60,6 +71,7 @@ export class UI {
   private activeMiniGame: MiniGameKind | null = null;
   private miniGameViewKey = "";
   private selectedStoneIndex: number | null = null;
+  private slotResultIds: Record<Side, number> = { left: 0, right: 0 };
 
   constructor(root: HTMLElement, handlers: UiHandlers) {
     root.innerHTML = appTemplate();
@@ -73,6 +85,7 @@ export class UI {
       const weapon = button.dataset["weapon"];
       const upgrade = button.dataset["upgrade"];
       const roulette = button.dataset["roulette"];
+      const slotSpin = button.dataset["slotSpin"];
       const minigame = button.dataset["minigameStart"];
       const stone = button.dataset["minigameStone"];
       const bag = button.dataset["minigameBag"];
@@ -100,7 +113,8 @@ export class UI {
         const stake = Number(byId<HTMLInputElement>("roulette-stake").value);
         if (Number.isSafeInteger(stake) && stake >= 1)
           handlers.roulette(roulette as RouletteColor, stake);
-      } else if (weapon) handlers.weapon(weapon as WeaponId);
+      } else if (slotSpin !== undefined) handlers.slotSpin();
+      else if (weapon) handlers.weapon(weapon as WeaponId);
       else if (upgrade) handlers.upgrade(upgrade as UpgradeId);
     });
     root.addEventListener("input", (event) => {
@@ -137,6 +151,7 @@ export class UI {
       side,
     );
     this.updateMiniGames(snapshot.phase);
+    this.updateSlots(snapshot.slots, player.gold, snapshot.phase, side);
     byId("left-name").textContent = side === "left" ? "ВАШ ЗАМОК" : "ЗАМОК СОПЕРНИКА";
     byId("right-name").textContent = side === "right" ? "ВАШ ЗАМОК" : "ЗАМОК СОПЕРНИКА";
     this.updateHealth(snapshot, "left");
@@ -169,6 +184,57 @@ export class UI {
       if (button) button.disabled = snapshot.phase !== "playing" || level >= 5;
     }
     if (snapshot.phase === "finished" && !this.resultShown) this.showResult(snapshot, side);
+  }
+
+  private updateSlots(
+    slots: GameSnapshot["slots"],
+    gold: number,
+    phase: GameSnapshot["phase"],
+    localSide: Side,
+  ): void {
+    const ownMachine = slots[localSide];
+    for (const side of ["left", "right"] as const) {
+      if (slots[side].spinId < this.slotResultIds[side])
+        this.slotResultIds[side] = slots[side].spinId;
+    }
+    if (!slots.left.lastResult && !slots.right.lastResult) {
+      byId("slots-result").textContent = "Ждём первую крутку — пусть удача улыбнётся";
+      byId("slots-result").classList.remove("slots-result--win");
+    }
+    const button = byId<HTMLButtonElement>("slot-spin");
+    button.disabled = phase !== "playing" || ownMachine.spinning > 0 || gold < SLOT_COST;
+    button.setAttribute(
+      "aria-label",
+      ownMachine.spinning > 0 ? "Автомат крутится" : `Крутить автомат за ${SLOT_COST} золота`,
+    );
+    byId("slot-spin-label").textContent =
+      ownMachine.spinning > 0
+        ? `КРУТИТСЯ · ${ownMachine.spinning.toFixed(1)}с`
+        : `ДЁРНУТЬ РЫЧАГ · ${SLOT_COST}`;
+
+    const activeSides = (["left", "right"] as const).filter((side) => slots[side].spinning > 0);
+    byId("slots-status").textContent =
+      activeSides.length === 2
+        ? "Оба автомата крутятся…"
+        : activeSides.length === 1
+          ? `${activeSides[0] === localSide ? "Ваш" : "Автомат соперника"} крутится…`
+          : gold < SLOT_COST
+            ? `Для крутки нужно ${SLOT_COST} золота`
+            : "Три одинаковых символа — крупный выигрыш";
+
+    for (const side of ["left", "right"] as const) {
+      const result = slots[side].lastResult;
+      if (!result || result.id <= this.slotResultIds[side]) continue;
+      this.slotResultIds[side] = result.id;
+      const owner = side === localSide ? "Вы" : "Соперник";
+      const symbols = result.reels.map((symbol) => slotSymbolLabel[symbol]).join(" ");
+      const net = result.payout - result.stake;
+      byId("slots-result").textContent =
+        result.payout > 0
+          ? `${owner}: ${symbols} — выплата ${result.payout} золота (чистыми ${net >= 0 ? "+" : ""}${net})`
+          : `${owner}: ${symbols} — ставка ${result.stake} золота проиграла`;
+      byId("slots-result").classList.toggle("slots-result--win", result.payout > 0);
+    }
   }
 
   private updateHealth(snapshot: GameSnapshot, side: Side): void {

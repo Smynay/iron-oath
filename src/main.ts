@@ -55,6 +55,7 @@ const ui = new UI(root, {
   },
   roulette: (color: RouletteColor, stake: number) => issue({ type: "roulette", color, stake }),
   upgrade: (upgrade) => issue({ type: "upgrade", upgrade }),
+  slotSpin: () => issue({ type: "slotSpin" }),
 });
 const renderer = new Renderer(ui.canvas);
 const peerFlow = new PeerFlow(peer, ui);

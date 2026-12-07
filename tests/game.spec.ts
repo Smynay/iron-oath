@@ -82,6 +82,26 @@ test("a green roulette bet spins to zero and pays out", async ({ page }) => {
   await expect(page.locator('[data-roulette="red"]')).toBeDisabled();
 });
 
+test("the castle slot machine visibly spins and awards the diamond jackpot", async ({ page }) => {
+  await page.addInitScript(() => {
+    Math.random = () => 0.01;
+  });
+  await startTraining(page);
+
+  const spin = page.locator("#slot-spin");
+  await expect(spin).toBeEnabled();
+  await spin.click();
+  await expect(spin).toBeDisabled();
+  await expect(page.locator("#slots-status")).toContainText("крутится");
+  await expect(page.locator("#slots-result")).toHaveText(
+    "Вы: 💎 💎 💎 — выплата 1000 золота (чистыми +990)",
+    { timeout: 8_000 },
+  );
+  await expect
+    .poll(async () => Number(await page.locator("#gold").textContent()))
+    .toBeGreaterThanOrEqual(1080);
+});
+
 test("sorting stones into their matching bags awards gold", async ({ page }) => {
   await page.addInitScript(() => {
     Math.random = () => 0;
@@ -173,6 +193,33 @@ test("roulette controls stay within the viewport on desktop, tablet, and mobile"
   }
 });
 
+test("the slot machine payout and lever controls fit desktop and mobile layouts", async ({
+  page,
+}) => {
+  await page.goto("/");
+
+  for (const width of [1440, 1000, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    const layout = await page.locator(".slots-panel").evaluate((panel) => {
+      const bounds = panel.getBoundingClientRect();
+      const prizes = panel.querySelector<HTMLElement>(".slots-prizes")!;
+      return {
+        left: bounds.left,
+        right: bounds.right,
+        viewport: window.innerWidth,
+        prizesWidth: prizes.clientWidth,
+        prizesScrollWidth: prizes.scrollWidth,
+        leverWidth: panel.querySelector<HTMLElement>("#slot-spin")!.clientWidth,
+      };
+    });
+
+    expect(layout.left).toBeGreaterThanOrEqual(0);
+    expect(layout.right).toBeLessThanOrEqual(layout.viewport);
+    expect(layout.prizesScrollWidth).toBeLessThanOrEqual(layout.prizesWidth);
+    expect(layout.leverWidth).toBeGreaterThan(0);
+  }
+});
+
 test("an unlocked fire pot damages the enemy core through the outer wall", async ({ page }) => {
   await startTraining(page);
 
@@ -232,6 +279,15 @@ test("guest commands reach the host over a real WebRTC data channel", async ({ c
     await guest.locator(`[data-minigame-bag="${color}"]`).click();
   }
   await expect(host.locator("#battle-event")).toContainText("Правый игрок заработал");
+
+  await guest.locator('[data-action="minigame-close"]').click();
+  await guest.locator("#slot-spin").click();
+  await expect(guest.locator("#slots-result")).toHaveText(/Вы: .+ — (выплата|ставка)/, {
+    timeout: 8_000,
+  });
+  await expect(host.locator("#slots-result")).toHaveText(/Соперник: .+ — (выплата|ставка)/, {
+    timeout: 8_000,
+  });
 });
 
 test("an invitation can be pasted after copying without the Clipboard API", async ({ page }) => {
