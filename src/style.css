@@ -143,6 +143,24 @@ kbd { font: 600 10px ui-monospace, monospace; letter-spacing: .04em; }
 .roulette-bet small { color: var(--gold); font: 600 9px ui-monospace, monospace; }
 .roulette-result { grid-column: 1 / -1; min-height: 14px; margin: 0; color: var(--muted); font-size: 10px; text-align: right; }
 
+.slots-panel { grid-column: 1 / -1; position: relative; overflow: hidden; padding: 14px 16px 16px; border: 1px solid color-mix(in srgb, #f1bd4f 38%, var(--line)); border-radius: 6px; background: radial-gradient(ellipse at 12% 0%, rgba(196,126,37,.12), transparent 50%), var(--ink); }
+.slots-panel::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 3px; background: linear-gradient(#79e5e3, #eac45c, #e97667, #79e5e3); background-size: 100% 220%; animation: slot-rail 3s linear infinite; }
+.slots-panel > .section-heading { position: relative; }
+.slots-panel > .section-heading h2 { color: color-mix(in srgb, var(--gold) 70%, var(--paper)); }
+.slots-content { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(250px, .8fr); gap: 18px; align-items: center; }
+.slots-prizes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
+.slots-prizes > span { min-width: 0; min-height: 48px; display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 7px 10px; border: 1px solid rgba(229,184,92,.2); border-radius: 4px; background: linear-gradient(120deg, rgba(229,184,92,.09), transparent 70%); }
+.slots-prizes b { overflow: hidden; color: var(--paper); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.slots-prizes strong { color: color-mix(in srgb, var(--gold) 70%, var(--paper)); font: 700 12px ui-monospace, monospace; }
+.slots-controls { min-width: 0; display: grid; grid-template-columns: 1fr auto; gap: 5px 12px; align-items: center; }
+.slots-status, .slots-result { grid-column: 1 / -1; min-height: 14px; margin: 0; color: var(--muted); font-size: 10px; }
+.slots-result { color: var(--paper); font-weight: 650; }
+.slots-result--win { color: #a4d5ad; }
+.slot-lever { min-height: 52px; grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; gap: 11px; border: 1px solid #ff7568; border-radius: 5px; background: linear-gradient(110deg, #a7282c, #e3443e 48%, #9d2028); color: #fff3e9; box-shadow: inset 0 1px 0 rgba(255,255,255,.2), 0 0 17px rgba(238,53,56,.17); font-size: 11px; font-weight: 850; letter-spacing: .07em; text-shadow: 0 1px 2px #64181b; transition: filter 120ms ease, box-shadow 120ms ease; }
+.slot-lever:hover:not(:disabled) { filter: brightness(1.16); box-shadow: inset 0 1px 0 rgba(255,255,255,.28), 0 0 24px rgba(238,53,56,.42); }
+.slot-lever > i { display: grid; width: 29px; height: 29px; place-items: center; border: 2px solid #ffc1a8; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #ff8a75, #bb202c 70%); color: white; font-size: 16px; box-shadow: 0 0 10px rgba(255,74,63,.6); }
+@keyframes slot-rail { to { background-position: 0 220%; } }
+
 .minigames-panel { grid-column: 1 / -1; padding-top: 14px; border-top: 1px solid var(--line); }
 .minigame-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
 .minigame-card { min-width: 0; display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 10px; background: var(--surface-raised); border: 1px solid var(--line); border-radius: 4px; }
@@ -267,6 +285,8 @@ kbd { font: 600 10px ui-monospace, monospace; letter-spacing: .04em; }
   .roulette-controls { grid-column: 1 / -1; }
   .minigame-card { grid-template-columns: 24px minmax(0, 1fr); }
   .minigame-card .secondary-button { grid-column: 2; width: 100%; }
+  .slots-content { grid-template-columns: minmax(0, 1.2fr) minmax(220px, .8fr); }
+  .slots-prizes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .app { height: auto; min-height: 100dvh; }
   .battle-shell { height: 46dvh; min-height: 340px; }
 }
@@ -294,6 +314,9 @@ kbd { font: 600 10px ui-monospace, monospace; letter-spacing: .04em; }
   .roulette-bet { min-width: 92px; }
   .roulette-result { text-align: left; }
   .minigame-cards { grid-template-columns: 1fr; }
+  .slots-panel { grid-column: auto; padding: 12px; }
+  .slots-content { grid-template-columns: 1fr; gap: 12px; }
+  .slots-prizes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .minigame-card { grid-template-columns: 28px minmax(0, 1fr) auto; }
   .minigame-card .secondary-button { grid-column: auto; width: auto; }
   .minigame-panel { padding: 28px 18px 20px; }

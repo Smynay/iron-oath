@@ -3,6 +3,8 @@ import type { UpgradeId, WeaponId } from "./config";
 import type { RouletteColor } from "./roulette";
 import { MINI_GAME_COLORS, MINI_GAME_KINDS } from "./minigames";
 import type { MiniGameState } from "./minigames";
+import { SLOT_SYMBOLS } from "./slots";
+import type { SlotMachineState, SlotResult } from "./slots";
 
 export type Side = "left" | "right";
 export type Phase = "menu" | "playing" | "finished";
@@ -43,6 +45,7 @@ export interface GameSnapshot {
   rouletteCooldown: number;
   rouletteResult: RouletteResult | null;
   miniGames: Record<Side, MiniGameState>;
+  slots: Record<Side, SlotMachineState>;
 }
 
 export interface RouletteResult {
@@ -59,6 +62,7 @@ export type GameCommand =
   | { type: "fire"; weapon: WeaponId; angle: number; power: number }
   | { type: "upgrade"; upgrade: UpgradeId }
   | { type: "roulette"; color: RouletteColor; stake: number }
+  | { type: "slotSpin" }
   | { type: "miniGameStart"; game: (typeof MINI_GAME_KINDS)[number] }
   | { type: "miniGameSort"; index: number; color: (typeof MINI_GAME_COLORS)[number] }
   | { type: "miniGameReact" }
@@ -69,6 +73,20 @@ const weaponSchema = z.enum(["stone", "fire", "scatter", "ram"]);
 const upgradeSchema = z.enum(["damage", "economy", "armor"]);
 const rouletteColorSchema = z.enum(["red", "black", "green"]);
 const miniGameColorSchema = z.enum(MINI_GAME_COLORS);
+const slotSymbolSchema = z.enum(SLOT_SYMBOLS);
+const slotResultSchema: z.ZodType<SlotResult> = z.object({
+  id: z.number().int().positive(),
+  reels: z.tuple([slotSymbolSchema, slotSymbolSchema, slotSymbolSchema]),
+  stake: z.number().int().positive(),
+  payout: z.number().int().nonnegative(),
+});
+const slotMachineSchema: z.ZodType<SlotMachineState> = z.object({
+  spinId: z.number().int().nonnegative(),
+  reels: z.tuple([slotSymbolSchema, slotSymbolSchema, slotSymbolSchema]),
+  spinning: z.number().min(0),
+  pendingPayout: z.number().int().nonnegative(),
+  lastResult: slotResultSchema.nullable(),
+});
 const miniGameSchema = z.object({
   sessionId: z.number().int().nonnegative(),
   game: z.enum(MINI_GAME_KINDS).nullable(),
@@ -105,6 +123,7 @@ export const commandSchema = z.discriminatedUnion("type", [
     color: rouletteColorSchema,
     stake: z.number().int().min(1).max(1_000_000),
   }),
+  z.object({ type: z.literal("slotSpin") }),
   z.object({ type: z.literal("miniGameStart"), game: z.enum(MINI_GAME_KINDS) }),
   z.object({
     type: z.literal("miniGameSort"),
@@ -158,6 +177,7 @@ export const snapshotSchema = z.object({
     })
     .nullable(),
   miniGames: z.object({ left: miniGameSchema, right: miniGameSchema }),
+  slots: z.object({ left: slotMachineSchema, right: slotMachineSchema }),
 });
 export const networkMessageSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("snapshot"), snapshot: snapshotSchema }),

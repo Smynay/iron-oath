@@ -3,6 +3,8 @@ import type { WeaponId } from "./config";
 import type { BodySnapshot, GameSnapshot, Side } from "./types";
 import { drawCannon, drawScenery } from "./scenery";
 import { predictProjectilePaths } from "./world";
+import { SLOT_SPIN_SECONDS, SLOT_SYMBOLS } from "./slots";
+import type { SlotMachineState, SlotSymbol } from "./slots";
 
 interface Particle {
   x: number;
@@ -19,6 +21,15 @@ interface FloatText {
   life: number;
   text: string;
 }
+
+const SLOT_GLYPHS: Record<SlotSymbol, string> = {
+  diamond: "💎",
+  crown: "👑",
+  ruby: "♦",
+  cherry: "🍒",
+  horseshoe: "♞",
+  bell: "🔔",
+};
 
 export class Renderer {
   private previous = new Map<number, BodySnapshot>();
@@ -55,6 +66,7 @@ export class Renderer {
     drawCannon(ctx, "left", localSide === "left" ? angle : 45);
     drawCannon(ctx, "right", localSide === "right" ? angle : 45);
     for (const body of snapshot.bodies) this.drawBody(ctx, body);
+    this.drawSlotMachines(ctx, snapshot.slots, now);
     this.drawTrails(ctx, snapshot.bodies);
     if (snapshot.phase === "playing") this.drawAim(ctx, localSide, weapon, angle, power);
     this.updateAndDrawEffects(ctx, delta);
@@ -196,6 +208,156 @@ export class Renderer {
       ctx.lineTo(x, WORLD.ground - 184);
       ctx.fill();
     }
+  }
+
+  private drawSlotMachines(
+    ctx: CanvasRenderingContext2D,
+    machines: GameSnapshot["slots"],
+    now: number,
+  ): void {
+    for (const side of ["left", "right"] as const) {
+      ctx.save();
+      ctx.translate(side === "left" ? 560 : WORLD.width - 560, WORLD.ground - 4);
+      this.drawSlotMachine(ctx, machines[side], side, now);
+      ctx.restore();
+    }
+  }
+
+  private drawSlotMachine(
+    ctx: CanvasRenderingContext2D,
+    machine: SlotMachineState,
+    side: Side,
+    now: number,
+  ): void {
+    const body = ctx.createLinearGradient(-48, -110, 48, -8);
+    body.addColorStop(0, "#e0ae48");
+    body.addColorStop(0.18, "#79502a");
+    body.addColorStop(0.55, "#38291f");
+    body.addColorStop(1, "#171c1b");
+
+    ctx.save();
+    ctx.fillStyle = "rgba(10,12,10,.4)";
+    ctx.beginPath();
+    ctx.ellipse(0, -3, 53, 8, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#34291e";
+    ctx.fillRect(-32, -11, 12, 12);
+    ctx.fillRect(20, -11, 12, 12);
+    ctx.fillStyle = body;
+    ctx.strokeStyle = "#ffd46a";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(-45, -112, 90, 104, 8);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "rgba(255,235,174,.22)";
+    ctx.fillRect(-38, -103, 4, 82);
+
+    ctx.shadowColor = "#f4c450";
+    ctx.shadowBlur = 12;
+    ctx.fillStyle = "#17201e";
+    ctx.beginPath();
+    ctx.roundRect(-33, -103, 66, 19, 5);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = "700 10px Georgia, serif";
+    ctx.fillStyle = "#f9d879";
+    ctx.fillText("ROYAL 7", 0, -93);
+
+    for (let index = 0; index < 7; index += 1) {
+      const hue = (index * 47 + Math.floor(now / 70)) % 360;
+      const pulse = 0.45 + (Math.sin(now / 150 + index * 1.4) + 1) * 0.27;
+      ctx.globalAlpha = pulse;
+      ctx.fillStyle = `hsl(${hue} 95% 68%)`;
+      ctx.shadowColor = ctx.fillStyle;
+      ctx.shadowBlur = 8;
+      ctx.beginPath();
+      const angle = Math.PI + (Math.PI * index) / 6;
+      ctx.arc(Math.cos(angle) * 38, -108 + Math.sin(angle) * 11, 2.7, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    ctx.shadowBlur = 0;
+
+    ctx.fillStyle = "#131a19";
+    ctx.strokeStyle = "#cc9c42";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(-34, -79, 68, 42, 4);
+    ctx.fill();
+    ctx.stroke();
+
+    const elapsed = SLOT_SPIN_SECONDS - machine.spinning;
+    for (let index = 0; index < 3; index += 1) {
+      const x = -29 + index * 20;
+      const rolling = machine.spinning > index * 0.28 + 0.16;
+      const tickerIndex =
+        Math.floor(now / 78 + index * 2.7 + (side === "right" ? 2 : 0)) % SLOT_SYMBOLS.length;
+      const symbol = rolling
+        ? (SLOT_SYMBOLS[tickerIndex] ?? "diamond")
+        : (machine.reels[index] ?? "diamond");
+
+      ctx.fillStyle = index === 1 ? "#fff4d2" : "#e4d7b4";
+      ctx.beginPath();
+      ctx.roundRect(x, -75, 18, 34, 3);
+      ctx.fill();
+      this.drawSlotSymbol(ctx, symbol, x + 9, -58, rolling && elapsed > 0.3);
+    }
+
+    ctx.fillStyle = "#e9c15a";
+    ctx.font = "700 7px ui-monospace, monospace";
+    ctx.fillText(side === "left" ? "CASTLE I" : "CASTLE II", 0, -28);
+    ctx.fillStyle = "#211c18";
+    ctx.fillRect(-24, -23, 48, 3);
+    ctx.fillStyle = "#a43732";
+    ctx.fillRect(-21, -22, 42, 2);
+
+    const leverSide = side === "left" ? 1 : -1;
+    const isPulling = machine.spinning > 0;
+    const leverAngle = isPulling ? 0.56 + Math.sin(now / 90) * 0.08 : -0.3;
+    const pivotX = leverSide * 45;
+    const pivotY = -73;
+    ctx.strokeStyle = "#d1d1c5";
+    ctx.lineWidth = 4;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(pivotX, pivotY);
+    ctx.lineTo(pivotX + Math.sin(leverAngle) * 17, pivotY - Math.cos(leverAngle) * 17);
+    ctx.stroke();
+    ctx.fillStyle = "#921e28";
+    ctx.shadowColor = "#ff473a";
+    ctx.shadowBlur = 11;
+    ctx.beginPath();
+    ctx.arc(
+      pivotX + Math.sin(leverAngle) * 19,
+      pivotY - Math.cos(leverAngle) * 19,
+      6.5,
+      0,
+      Math.PI * 2,
+    );
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.restore();
+  }
+
+  private drawSlotSymbol(
+    ctx: CanvasRenderingContext2D,
+    symbol: SlotSymbol,
+    x: number,
+    y: number,
+    rolling: boolean,
+  ): void {
+    ctx.save();
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = symbol === "diamond" || symbol === "cherry" ? "17px system-ui" : "18px system-ui";
+    ctx.globalAlpha = rolling ? 0.8 : 1;
+    ctx.fillStyle = symbol === "ruby" ? "#d83e38" : "#29231c";
+    ctx.fillText(SLOT_GLYPHS[symbol], x, y);
+    ctx.restore();
   }
 
   private drawAim(
