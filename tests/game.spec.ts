@@ -8,6 +8,16 @@ async function startTraining(page: Page): Promise<void> {
   await expect(page.locator("#battle")).toBeFocused();
 }
 
+test("holding Space mines gold only once until the key is released", async ({ page }) => {
+  await startTraining(page);
+
+  await page.keyboard.down("Space");
+  await page.keyboard.down("Space");
+  await page.keyboard.up("Space");
+
+  await expect(page.locator("#clicks")).toHaveText("1");
+});
+
 test("keyboard mining, firing and an economy purchase change authoritative player state", async ({
   page,
 }) => {
