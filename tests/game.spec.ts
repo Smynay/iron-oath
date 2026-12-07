@@ -76,7 +76,72 @@ test("a green roulette bet spins to zero and pays out", async ({ page }) => {
     "Выпало 0 (зелёное) — выигрыш 360 золота",
     { timeout: 8_000 },
   );
+  await expect(page.locator("#roulette-notice")).toHaveText(
+    "Вы выиграли +350 золота (выплата 360)",
+  );
   await expect(page.locator('[data-roulette="red"]')).toBeDisabled();
+});
+
+test("sorting stones into their matching bags awards gold", async ({ page }) => {
+  await page.addInitScript(() => {
+    Math.random = () => 0;
+  });
+  await startTraining(page);
+  await page.locator('[data-minigame-start="sorting"]').click();
+  await expect(page.locator("#minigame")).toBeVisible();
+  await expect(page.locator("[data-minigame-stone]")).toHaveCount(10);
+  await expect(page.locator("[data-minigame-bag]")).toHaveCount(4);
+  await expect(page.locator('[data-minigame-start="memory"]')).toBeDisabled();
+  const startingGold = Number(await page.locator("#gold").textContent());
+
+  for (let index = 0; index < 10; index += 1) {
+    const stone = page.locator("[data-minigame-stone]").nth(index);
+    const classes = (await stone.getAttribute("class")) ?? "";
+    const color = ["red", "blue", "green", "yellow"].find((item) =>
+      classes.includes(`minigame-color--${item}`),
+    );
+    expect(color).toBeDefined();
+    await stone.click();
+    await page.locator(`[data-minigame-bag="${color}"]`).click();
+  }
+
+  await expect(page.locator("#minigame-feedback")).toHaveText("Правильно разложено: 10 из 10.");
+  await expect(page.locator("#minigame-content .minigame-reward strong")).toHaveText("+100");
+  await expect
+    .poll(async () => Number(await page.locator("#gold").textContent()))
+    .toBeGreaterThanOrEqual(startingGold + 100);
+});
+
+test("reaction game pays out when the player reacts to the signal", async ({ page }) => {
+  await page.addInitScript(() => {
+    Math.random = () => 0;
+  });
+  await startTraining(page);
+  await page.locator('[data-minigame-start="reaction"]').click();
+
+  const signal = page.locator(".reaction-button--ready");
+  await expect(signal).toBeVisible({ timeout: 5_000 });
+  await signal.click();
+
+  await expect(page.locator("#minigame-content .minigame-reward strong")).toHaveText(
+    /^\+(25|40|60|80|100)$/,
+  );
+  await expect(page.locator("#minigame-feedback")).toContainText("Время реакции:");
+});
+
+test("memory game accepts the five-color sequence and awards gold", async ({ page }) => {
+  await page.addInitScript(() => {
+    Math.random = () => 0;
+  });
+  await startTraining(page);
+  await page.locator('[data-minigame-start="memory"]').click();
+  await expect(page.locator("[data-minigame-memory]")).toHaveCount(4, { timeout: 5_000 });
+
+  for (let index = 0; index < 5; index += 1)
+    await page.locator('[data-minigame-memory="red"]').click();
+
+  await expect(page.locator("#minigame-feedback")).toHaveText("Совпадений: 5 из 5.");
+  await expect(page.locator("#minigame-content .minigame-reward strong")).toHaveText("+100");
 });
 
 test("roulette controls stay within the viewport on desktop, tablet, and mobile", async ({
@@ -89,18 +154,22 @@ test("roulette controls stay within the viewport on desktop, tablet, and mobile"
     const layout = await page.locator(".roulette-panel").evaluate((panel) => {
       const bounds = panel.getBoundingClientRect();
       const bets = panel.querySelector(".roulette-bets")!;
+      const minigames = document.querySelector<HTMLElement>(".minigames-panel")!;
       return {
         left: bounds.left,
         right: bounds.right,
         viewport: window.innerWidth,
         betsWidth: bets.clientWidth,
         betsScrollWidth: bets.scrollWidth,
+        minigamesWidth: minigames.clientWidth,
+        minigamesScrollWidth: minigames.scrollWidth,
       };
     });
 
     expect(layout.left).toBeGreaterThanOrEqual(0);
     expect(layout.right).toBeLessThanOrEqual(layout.viewport);
     expect(layout.betsScrollWidth).toBeLessThanOrEqual(layout.betsWidth);
+    expect(layout.minigamesScrollWidth).toBeLessThanOrEqual(layout.minigamesWidth);
   }
 });
 
@@ -140,11 +209,29 @@ test("guest commands reach the host over a real WebRTC data channel", async ({ c
   await expect(guest.locator("#shots")).toHaveText("1");
 
   await guest.locator('[data-roulette="red"]').click();
+  await expect(host.locator("#roulette-notice")).toHaveText(/Соперник поставил 10 золота/);
+  await expect(guest.locator("#roulette-notice")).toHaveText(/Вы поставили 10 золота/);
   await expect(host.locator("#roulette-result")).toHaveText(/Выпало \d+/, { timeout: 8_000 });
   await expect(guest.locator("#roulette-result")).toHaveText(/Выпало \d+/, { timeout: 8_000 });
   expect(await guest.locator("#roulette-result").textContent()).toBe(
     await host.locator("#roulette-result").textContent(),
   );
+  await expect(host.locator("#roulette-notice")).toHaveText(/Соперник (выиграл|проиграл)/);
+  await expect(guest.locator("#roulette-notice")).toHaveText(/Вы (выиграли|проиграли)/);
+
+  await guest.locator('[data-minigame-start="sorting"]').click();
+  await expect(guest.locator("[data-minigame-stone]")).toHaveCount(10);
+  for (let index = 0; index < 10; index += 1) {
+    const stone = guest.locator("[data-minigame-stone]").nth(index);
+    const classes = (await stone.getAttribute("class")) ?? "";
+    const color = ["red", "blue", "green", "yellow"].find((item) =>
+      classes.includes(`minigame-color--${item}`),
+    );
+    expect(color).toBeDefined();
+    await stone.click();
+    await guest.locator(`[data-minigame-bag="${color}"]`).click();
+  }
+  await expect(host.locator("#battle-event")).toContainText("Правый игрок заработал");
 });
 
 test("an invitation can be pasted after copying without the Clipboard API", async ({ page }) => {

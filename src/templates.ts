@@ -85,6 +85,44 @@ export function appTemplate(): string {
             <p id="roulette-result" class="roulette-result" aria-live="polite">Выберите сумму и цвет</p>
           </div>
         </section>
+
+        <section class="minigames-panel" aria-label="Мини-игры за золото">
+          <div class="section-heading">
+            <h2>Игры за золото</h2>
+            <span>НАГРАДА 25–100 ЗОЛОТА</span>
+          </div>
+          <div class="minigame-cards">
+            <article class="minigame-card">
+              <i class="ph ph-hand-deposit" aria-hidden="true"></i>
+              <div><h3>Цветные камни</h3><p>Разложи 10 камней по мешочкам.</p></div>
+              <button class="secondary-button" data-minigame-start="sorting">Играть</button>
+            </article>
+            <article class="minigame-card">
+              <i class="ph ph-lightning" aria-hidden="true"></i>
+              <div><h3>Реакция кузнеца</h3><p>Жми, когда загорится сигнал.</p></div>
+              <button class="secondary-button" data-minigame-start="reaction">Играть</button>
+            </article>
+            <article class="minigame-card">
+              <i class="ph ph-brain" aria-hidden="true"></i>
+              <div><h3>Память стража</h3><p>Повтори последовательность цветов.</p></div>
+              <button class="secondary-button" data-minigame-start="memory">Играть</button>
+            </article>
+          </div>
+        </section>
+      </section>
+    </div>
+
+    <div id="roulette-notice" class="roulette-notice" role="status" aria-live="assertive" hidden></div>
+
+    <div id="minigame" class="overlay minigame-overlay" hidden>
+      <section class="minigame-panel" role="dialog" aria-modal="true" aria-labelledby="minigame-title">
+        <button class="icon-button close-button" data-action="minigame-close" aria-label="Закрыть игру"><i class="ph ph-x"></i></button>
+        <p class="minigame-eyebrow">ИГРА ЗА ЗОЛОТО · 25–100</p>
+        <h2 id="minigame-title">Мини-игра</h2>
+        <p id="minigame-description" class="minigame-description"></p>
+        <div id="minigame-content" class="minigame-content"></div>
+        <p id="minigame-feedback" class="minigame-feedback" aria-live="polite"></p>
+        <button id="minigame-restart" class="primary-button minigame-restart" data-action="minigame-restart" hidden>Играть ещё раз</button>
       </section>
     </div>
 
