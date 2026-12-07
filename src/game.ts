@@ -1,0 +1,252 @@
+import Matter from "matter-js";
+import { UPGRADES, WEAPONS, WORLD, upgradeCost } from "./config";
+import type { UpgradeId, WeaponId } from "./config";
+import type { GameCommand, GameSnapshot, Phase, PlayerState, Side } from "./types";
+import {
+  bodyMeta,
+  buildCastle,
+  createPhysicsWorld,
+  getCore,
+  getSnapshotBodies,
+  removeBody,
+  spawnProjectile,
+} from "./world";
+
+function freshPlayer(): PlayerState {
+  return {
+    gold: 90,
+    damageLevel: 0,
+    economyLevel: 0,
+    armorLevel: 0,
+    unlocked: ["stone"],
+    cooldown: 0,
+    clicks: 0,
+    shots: 0,
+  };
+}
+
+export class Game {
+  private engine: Matter.Engine;
+  private players: Record<Side, PlayerState> = { left: freshPlayer(), right: freshPlayer() };
+  private phase: Phase = "menu";
+  private remaining: number = WORLD.roundSeconds;
+  private winner: Side | "draw" | null = null;
+  private event = "Приготовьтесь к осаде";
+  private destroyed = new Set<number>();
+  private aiClock = 0;
+  private aiShotClock = 2;
+
+  constructor() {
+    this.engine = this.createWorld();
+  }
+
+  private createWorld(): Matter.Engine {
+    const engine = createPhysicsWorld((a, b) => this.collide(a, b));
+    buildCastle(engine, "left");
+    buildCastle(engine, "right");
+    return engine;
+  }
+
+  start(): void {
+    this.phase = "playing";
+    this.event = "Осада началась. Разрушьте вражеское ядро!";
+  }
+
+  restart(): void {
+    this.players = { left: freshPlayer(), right: freshPlayer() };
+    this.remaining = WORLD.roundSeconds;
+    this.winner = null;
+    this.aiClock = 0;
+    this.aiShotClock = 2;
+    this.destroyed.clear();
+    this.engine = this.createWorld();
+    this.start();
+  }
+
+  private collide(a: Matter.Body, b: Matter.Body): void {
+    const metaA = bodyMeta.get(a.id);
+    const metaB = bodyMeta.get(b.id);
+    const projectile = metaA?.weapon ? a : metaB?.weapon ? b : null;
+    if (projectile) {
+      const other = projectile === a ? b : a;
+      this.hit(projectile, other);
+      return;
+    }
+    if (!metaA || !metaB || this.phase !== "playing") return;
+    const impact = Math.hypot(a.velocity.x - b.velocity.x, a.velocity.y - b.velocity.y);
+    if (impact > 5.5 && (metaA.kind === "core" || metaB.kind === "core")) {
+      const target = metaA.kind === "core" ? metaA : metaB;
+      target.hp -= impact * 2.2;
+    }
+  }
+
+  private hit(projectile: Matter.Body, other: Matter.Body): void {
+    const meta = bodyMeta.get(projectile.id);
+    if (!meta?.weapon || this.destroyed.has(projectile.id)) return;
+    const weapon = WEAPONS[meta.weapon];
+    const attacker = this.players[meta.side];
+    const damage = weapon.damage * (1 + attacker.damageLevel * 0.18);
+    const blastRadius = meta.weapon === "fire" ? 195 : meta.weapon === "ram" ? 100 : 58;
+    for (const body of Matter.Composite.allBodies(this.engine.world)) {
+      const target = bodyMeta.get(body.id);
+      if (!target || target.weapon || target.side === meta.side) continue;
+      const distance = Math.hypot(
+        body.position.x - projectile.position.x,
+        body.position.y - projectile.position.y,
+      );
+      if (distance > blastRadius) continue;
+      const falloff = Math.max(0.42, 1 - distance / (blastRadius * 1.35));
+      const armor = 1 - Math.min(0.42, this.players[target.side].armorLevel * 0.07);
+      target.hp -= damage * falloff * armor;
+      const force = meta.weapon === "ram" ? 0.085 : 0.045;
+      Matter.Sleeping.set(body, false);
+      Matter.Body.applyForce(body, body.position, {
+        x: ((body.position.x - projectile.position.x) / Math.max(distance, 1)) * body.mass * force,
+        y: -body.mass * force * 0.75,
+      });
+    }
+    this.destroyed.add(projectile.id);
+    if (other.label !== "ground")
+      this.event = meta.weapon === "fire" ? "Огонь охватывает укрепления" : "Прямое попадание";
+  }
+
+  command(side: Side, command: GameCommand): boolean {
+    if (command.type === "restart") {
+      this.restart();
+      return true;
+    }
+    if (this.phase !== "playing") return false;
+    const player = this.players[side];
+    switch (command.type) {
+      case "click": {
+        const gain = 2 + player.economyLevel;
+        player.gold += gain;
+        player.clicks += 1;
+        this.event = `${side === "left" ? "Левый" : "Правый"} замок: +${gain} золота`;
+        return true;
+      }
+      case "upgrade":
+        return this.upgrade(side, command.upgrade);
+      case "fire":
+        return this.fire(side, command.weapon, command.angle, command.power);
+    }
+  }
+
+  private upgrade(side: Side, kind: UpgradeId): boolean {
+    const player = this.players[side];
+    const level = player[`${kind}Level`];
+    if (level >= 5) return false;
+    const cost = upgradeCost(kind, level);
+    if (player.gold < cost) return false;
+    player.gold -= cost;
+    player[`${kind}Level`] += 1;
+    if (kind === "armor") {
+      for (const body of Matter.Composite.allBodies(this.engine.world)) {
+        const meta = bodyMeta.get(body.id);
+        if (!meta || meta.side !== side || meta.weapon) continue;
+        meta.maxHp *= 1.12;
+        meta.hp = Math.min(meta.maxHp, meta.hp + meta.maxHp * 0.18);
+      }
+    }
+    this.event = `${UPGRADES[kind].name}: уровень ${level + 1}`;
+    return true;
+  }
+
+  private fire(side: Side, id: WeaponId, angle: number, power: number): boolean {
+    const player = this.players[side];
+    const weapon = WEAPONS[id];
+    if (player.cooldown > 0 || player.gold < weapon.cost) return false;
+    if (!player.unlocked.includes(id)) {
+      if (player.gold < weapon.cost + weapon.unlock) return false;
+      player.gold -= weapon.unlock;
+      player.unlocked.push(id);
+    }
+    player.gold -= weapon.cost;
+    player.cooldown = weapon.cooldown;
+    player.shots += 1;
+    const speed = weapon.speed * 0.55 * (0.5 + power / 100);
+    const offsets = id === "scatter" ? [-6, 0, 6] : [0];
+    for (const offset of offsets)
+      spawnProjectile(this.engine, side, id, angle, speed, weapon.radius, offset);
+    this.event = `${weapon.name}: залп!`;
+    return true;
+  }
+
+  step(delta: number, training: boolean): void {
+    if (this.phase !== "playing") return;
+    this.remaining = Math.max(0, this.remaining - delta);
+    for (const side of ["left", "right"] as const) {
+      const player = this.players[side];
+      player.gold += (3 + player.economyLevel * 2) * delta;
+      player.cooldown = Math.max(0, player.cooldown - delta);
+    }
+    if (training) this.updateAi(delta);
+    Matter.Engine.update(this.engine, delta * 1000);
+    for (const body of Matter.Composite.allBodies(this.engine.world)) {
+      const meta = bodyMeta.get(body.id);
+      if (!meta) continue;
+      if (
+        meta.hp <= 0 ||
+        body.position.y > WORLD.height + 200 ||
+        body.position.x < -250 ||
+        body.position.x > WORLD.width + 250
+      ) {
+        this.destroyed.add(body.id);
+      }
+    }
+    for (const id of this.destroyed) {
+      const body = Matter.Composite.allBodies(this.engine.world).find(
+        (candidate) => candidate.id === id,
+      );
+      if (body) removeBody(this.engine, body);
+    }
+    this.destroyed.clear();
+    const leftCore = getCore(this.engine, "left");
+    const rightCore = getCore(this.engine, "right");
+    if (!leftCore || !rightCore || this.remaining <= 0.0001) this.finish(leftCore, rightCore);
+  }
+
+  private finish(left: Matter.Body | undefined, right: Matter.Body | undefined): void {
+    const leftHp = left ? Math.max(0, bodyMeta.get(left.id)?.hp ?? 0) : 0;
+    const rightHp = right ? Math.max(0, bodyMeta.get(right.id)?.hp ?? 0) : 0;
+    this.winner = leftHp === rightHp ? "draw" : leftHp > rightHp ? "left" : "right";
+    this.phase = "finished";
+    this.event = this.winner === "draw" ? "Осада окончена: ничья" : "Ядро замка уничтожено";
+  }
+
+  private updateAi(delta: number): void {
+    this.aiClock += delta;
+    this.aiShotClock -= delta;
+    if (this.aiClock >= 0.42) {
+      this.aiClock = 0;
+      this.command("right", { type: "click" });
+    }
+    const player = this.players.right;
+    if (player.gold > 155 && player.economyLevel < 2)
+      this.command("right", { type: "upgrade", upgrade: "economy" });
+    if (player.gold > 300 && player.damageLevel < 2)
+      this.command("right", { type: "upgrade", upgrade: "damage" });
+    if (this.aiShotClock <= 0) {
+      const weapon: WeaponId =
+        player.unlocked.includes("fire") || player.gold > 240 ? "fire" : "stone";
+      this.command("right", {
+        type: "fire",
+        weapon,
+        angle: 43 + Math.random() * 5,
+        power: 57 + Math.random() * 8,
+      });
+      this.aiShotClock = 2.4 + Math.random() * 2;
+    }
+  }
+
+  snapshot(): GameSnapshot {
+    return {
+      phase: this.phase,
+      remaining: this.remaining,
+      players: structuredClone(this.players),
+      bodies: getSnapshotBodies(this.engine),
+      winner: this.winner,
+      event: this.event,
+    };
+  }
+}

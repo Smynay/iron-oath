@@ -1,0 +1,61 @@
+name: Check
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      BASE_PATH: /
+      CI: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: rhysd/actionlint@914e7df21a07ef503a81201c76d2b11c789d3fca # v1.7.12
+        with:
+          args: -color
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.5"
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Install Chrome for browser tests
+        run: bunx playwright install --with-deps chrome
+      - name: Check code
+        run: bun run lint && bun run format
+      - name: Build preview site
+        run: bun run build
+      - name: Test game
+        run: bun run test
+      - name: Publish PR build
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pr-${{ github.event.pull_request.number }}-site
+          path: dist
+          retention-days: 7
+      - name: Link PR build in run summary
+        if: github.event_name == 'pull_request'
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          {
+            echo "## Тестовая сборка"
+            echo
+            echo "Скачайте артефакт \`pr-$PR_NUMBER-site\` на странице запуска."
+            echo "Инструкция по локальному открытию находится в README.md."
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,90 @@
+import { expect, test } from "@playwright/test";
+import type { Page } from "@playwright/test";
+
+async function startTraining(page: Page): Promise<void> {
+  await page.goto("/");
+  await page.getByRole("button", { name: /Начать тренировку/ }).click();
+  await expect(page.locator("#menu")).toBeHidden();
+  await expect(page.locator("#battle")).toBeFocused();
+}
+
+test("keyboard mining, firing and an economy purchase change authoritative player state", async ({
+  page,
+}) => {
+  await startTraining(page);
+
+  for (let click = 0; click < 12; click += 1) await page.keyboard.press("Space");
+  await expect(page.locator("#clicks")).toHaveText("12");
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#shots")).toHaveText("1");
+  await page.locator('[data-upgrade="economy"]').click();
+
+  await expect(page.locator('[data-level="economy"]')).toHaveText("1 / 5");
+  await expect(page.locator("#click-gain")).toHaveText("+3");
+});
+
+test("an unlocked fire pot damages the enemy core through the outer wall", async ({ page }) => {
+  await startTraining(page);
+
+  for (let click = 0; click < 100; click += 1) await page.keyboard.press("Space");
+  await page.keyboard.press("2");
+  await page.keyboard.press("Enter");
+
+  await expect(page.locator('[data-weapon="fire"]')).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#right-hp")).toHaveText("696 / 720", { timeout: 12_000 });
+});
+
+test("guest commands reach the host over a real WebRTC data channel", async ({ context }) => {
+  const host = await context.newPage();
+  const guest = await context.newPage();
+  await host.goto("/");
+  await guest.goto("/");
+
+  await host.locator('[data-action="host"]').click();
+  await host.locator('[data-action="create-offer"]').click();
+  await expect(host.locator("#offer-output")).toHaveValue(/.{100,}/, { timeout: 15_000 });
+  await guest.locator('[data-action="join"]').click();
+  await guest.locator("#offer-input").fill(await host.locator("#offer-output").inputValue());
+  await guest.locator('[data-action="accept-offer"]').click();
+  await expect(guest.locator("#answer-output")).toHaveValue(/.{100,}/, { timeout: 15_000 });
+  await host.locator("#answer-input").fill(await guest.locator("#answer-output").inputValue());
+  await host.locator('[data-action="accept-answer"]').click();
+  await expect(host.locator("#menu")).toBeHidden({ timeout: 15_000 });
+  await expect(guest.locator("#menu")).toBeHidden({ timeout: 15_000 });
+
+  for (let click = 0; click < 6; click += 1) await guest.keyboard.press("Space");
+  await guest.keyboard.press("Enter");
+
+  await expect(guest.locator("#clicks")).toHaveText("6");
+  await expect(guest.locator("#shots")).toHaveText("1");
+});
+
+test("an invitation can be pasted after copying without the Clipboard API", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: undefined });
+  });
+  await page.goto("/");
+  await page.locator('[data-action="host"]').click();
+  await page.locator('[data-action="create-offer"]').click();
+  await expect(page.locator("#offer-output")).toHaveValue(/.{100,}/, { timeout: 15_000 });
+  const invitation = await page.locator("#offer-output").inputValue();
+
+  await page.locator('[data-action="copy-offer"]').click();
+  await page.locator("#answer-input").focus();
+  await page.keyboard.press("Control+v");
+
+  await expect(page.locator("#answer-input")).toHaveValue(invitation);
+});
+
+test("an invalid invitation leaves the player in the lobby with an error state", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.locator('[data-action="join"]').click();
+  await page.locator("#offer-input").fill("not-a-valid-invitation");
+  await page.locator('[data-action="accept-offer"]').click();
+
+  await expect(page.locator("#network-status")).toHaveClass("network-status error");
+  await expect(page.locator("#menu")).toBeVisible();
+  await expect(page.locator("#connection-pane")).toBeVisible();
+});
