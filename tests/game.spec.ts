@@ -8,6 +8,36 @@ async function startTraining(page: Page): Promise<void> {
   await expect(page.locator("#battle")).toBeFocused();
 }
 
+test("castle health panels balance the top bar around the clock at every breakpoint", async ({
+  page,
+}) => {
+  await page.goto("/");
+
+  for (const width of [1440, 1000, 701, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    const layout = await page.evaluate(() => {
+      const bounds = (selector: string) => {
+        const { x, width: elementWidth } = document
+          .querySelector(selector)!
+          .getBoundingClientRect();
+        return { x, width: elementWidth };
+      };
+      const topbar = bounds(".topbar");
+      const clock = bounds(".round-clock");
+      const left = bounds(".castle-status--left");
+      const right = bounds(".castle-status--right");
+
+      return {
+        clockCenterDelta: Math.abs(clock.x + clock.width / 2 - (topbar.x + topbar.width / 2)),
+        statusWidthDelta: Math.abs(left.width - right.width),
+      };
+    });
+
+    expect(layout.clockCenterDelta).toBeLessThanOrEqual(1);
+    expect(layout.statusWidthDelta).toBeLessThanOrEqual(1);
+  }
+});
+
 test("holding Space mines gold only once until the key is released", async ({ page }) => {
   await startTraining(page);
 
