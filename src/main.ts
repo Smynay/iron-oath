@@ -9,6 +9,7 @@ import type { UiAction } from "./ui";
 import { WEAPON_IDS, WORLD } from "./config";
 import type { WeaponId } from "./config";
 import type { GameCommand, GameSnapshot, Side } from "./types";
+import type { RouletteColor } from "./roulette";
 
 const root = document.getElementById("app");
 if (!root) throw new TypeError("Корневой элемент не найден");
@@ -51,6 +52,7 @@ const ui = new UI(root, {
   weapon: (weapon) => {
     selected = weapon;
   },
+  roulette: (color: RouletteColor, stake: number) => issue({ type: "roulette", color, stake }),
   upgrade: (upgrade) => issue({ type: "upgrade", upgrade }),
 });
 const renderer = new Renderer(ui.canvas);

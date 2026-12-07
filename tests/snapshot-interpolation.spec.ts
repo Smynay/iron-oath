@@ -34,6 +34,8 @@ function snapshotAt(x: number, clicks: number): GameSnapshot {
     ],
     winner: null,
     event: "",
+    rouletteCooldown: 0,
+    rouletteResult: null,
   };
 }
 

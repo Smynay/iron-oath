@@ -118,6 +118,31 @@ kbd { font: 600 10px ui-monospace, monospace; letter-spacing: .04em; }
 .upgrade-buy { text-align: right; }
 .upgrade-buy b { font: 600 10px ui-monospace, monospace; }
 
+.roulette-panel { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(180px, .7fr) minmax(240px, 1fr) minmax(380px, 1.5fr); gap: 18px; align-items: center; padding-top: 14px; border-top: 1px solid var(--line); }
+.roulette-heading .section-heading { margin: 0 0 5px; }
+.roulette-heading p { margin: 0; color: var(--muted); font-size: 10px; }
+.roulette-window { position: relative; min-width: 0; height: 62px; overflow: hidden; background: var(--ink); border: 1px solid var(--line); border-radius: 4px; }
+.roulette-track { height: 100%; display: flex; align-items: center; gap: 7px; padding-inline: 8px; will-change: transform; }
+.roulette-cell { flex: 0 0 42px; height: 44px; display: grid; place-items: center; border: 1px solid rgba(255,255,255,.16); border-radius: 3px; color: #fff; font: 600 14px ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+.roulette-cell--red { background: #a9433e; }
+.roulette-cell--black { background: #24251f; }
+.roulette-cell--green { background: #39734b; }
+.roulette-marker { position: absolute; z-index: 1; top: 0; bottom: 0; left: 50%; width: 2px; background: var(--gold); box-shadow: 0 0 8px rgba(229,184,92,.5); pointer-events: none; }
+.roulette-controls { min-width: 0; display: grid; grid-template-columns: auto 1fr; gap: 7px 10px; align-items: center; }
+.roulette-stake { display: grid; gap: 4px; color: var(--muted); font-size: 9px; text-transform: uppercase; letter-spacing: .06em; }
+.roulette-stake > span { position: relative; display: flex; align-items: center; }
+.roulette-stake input { width: 88px; height: 38px; padding: 5px 25px 5px 9px; background: var(--ink); border: 1px solid var(--line); border-radius: 4px; color: var(--paper); font: 600 13px ui-monospace, monospace; }
+.roulette-stake input:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.roulette-stake i { position: absolute; right: 8px; color: var(--gold); }
+.roulette-bets { display: flex; min-width: 0; gap: 6px; }
+.roulette-bet { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface-raised); font-size: 10px; font-weight: 700; white-space: nowrap; }
+.roulette-bet:hover:not(:disabled) { border-color: var(--gold); }
+.roulette-bet > span { width: 9px; height: 9px; flex: 0 0 auto; border-radius: 50%; background: #a9433e; }
+.roulette-bet--black > span { background: #111; border: 1px solid #777; }
+.roulette-bet--green > span { background: #39734b; }
+.roulette-bet small { color: var(--gold); font: 600 9px ui-monospace, monospace; }
+.roulette-result { grid-column: 1 / -1; min-height: 14px; margin: 0; color: var(--muted); font-size: 10px; text-align: right; }
+
 .overlay { position: fixed; z-index: 20; inset: 0; display: grid; place-items: center; padding: 24px; background: rgba(20,20,19,.82); overflow: auto; }
 .menu-panel { position: relative; width: min(920px, 100%); display: grid; grid-template-columns: .95fr 1.05fr; background: #24251f; color: #f2ecdc; border: 1px solid #4a4a3f; border-radius: 8px; box-shadow: 0 24px 70px rgba(20,20,19,.4); overflow: hidden; }
 .menu-intro { padding: 40px; background: #1b1c18; }
@@ -186,6 +211,8 @@ kbd { font: 600 10px ui-monospace, monospace; letter-spacing: .04em; }
   .command-deck { grid-template-columns: 1.5fr .8fr; }
   .upgrades-panel { grid-column: 1 / -1; }
   .upgrade-list { grid-template-columns: repeat(3, 1fr); }
+  .roulette-panel { grid-template-columns: minmax(150px, .7fr) minmax(200px, 1fr); }
+  .roulette-controls { grid-column: 1 / -1; }
   .app { height: auto; min-height: 100dvh; }
   .battle-shell { height: 46dvh; min-height: 340px; }
 }
@@ -207,6 +234,11 @@ kbd { font: 600 10px ui-monospace, monospace; letter-spacing: .04em; }
   .command-deck { grid-template-columns: 1fr; padding: 14px; gap: 22px; }
   .upgrades-panel { grid-column: auto; }
   .upgrade-list { grid-template-columns: 1fr; }
+  .roulette-panel { grid-column: auto; grid-template-columns: 1fr; gap: 12px; }
+  .roulette-controls { grid-column: auto; grid-template-columns: 1fr; }
+  .roulette-bets { flex-wrap: wrap; }
+  .roulette-bet { min-width: 92px; }
+  .roulette-result { text-align: left; }
   .weapon-copy small { white-space: normal; }
   .fire-button kbd { position: static; }
   .forge-panel { padding: 0; }

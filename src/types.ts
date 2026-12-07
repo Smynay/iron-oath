@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { UpgradeId, WeaponId } from "./config";
+import type { RouletteColor } from "./roulette";
 
 export type Side = "left" | "right";
 export type Phase = "menu" | "playing" | "finished";
@@ -37,16 +38,29 @@ export interface GameSnapshot {
   bodies: BodySnapshot[];
   winner: Side | "draw" | null;
   event: string;
+  rouletteCooldown: number;
+  rouletteResult: RouletteResult | null;
+}
+
+export interface RouletteResult {
+  id: number;
+  side: Side;
+  bet: RouletteColor;
+  stake: number;
+  number: number;
+  payout: number;
 }
 
 export type GameCommand =
   | { type: "click" }
   | { type: "fire"; weapon: WeaponId; angle: number; power: number }
   | { type: "upgrade"; upgrade: UpgradeId }
+  | { type: "roulette"; color: RouletteColor; stake: number }
   | { type: "restart" };
 
 const weaponSchema = z.enum(["stone", "fire", "scatter", "ram"]);
 const upgradeSchema = z.enum(["damage", "economy", "armor"]);
+const rouletteColorSchema = z.enum(["red", "black", "green"]);
 export const commandSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("click") }),
   z.object({
@@ -56,6 +70,11 @@ export const commandSchema = z.discriminatedUnion("type", [
     power: z.number().min(30).max(100),
   }),
   z.object({ type: z.literal("upgrade"), upgrade: upgradeSchema }),
+  z.object({
+    type: z.literal("roulette"),
+    color: rouletteColorSchema,
+    stake: z.number().int().min(1).max(1_000_000),
+  }),
   z.object({ type: z.literal("restart") }),
 ]);
 
@@ -89,6 +108,17 @@ export const snapshotSchema = z.object({
   bodies: z.array(bodySchema),
   winner: z.enum(["left", "right", "draw"]).nullable(),
   event: z.string(),
+  rouletteCooldown: z.number().min(0),
+  rouletteResult: z
+    .object({
+      id: z.number().int().positive(),
+      side: z.enum(["left", "right"]),
+      bet: rouletteColorSchema,
+      stake: z.number().int().positive(),
+      number: z.number().int().min(0).max(36),
+      payout: z.number().int().min(0),
+    })
+    .nullable(),
 });
 export const networkMessageSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("snapshot"), snapshot: snapshotSchema }),

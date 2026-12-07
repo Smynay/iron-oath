@@ -65,6 +65,26 @@ export function appTemplate(): string {
             }).join("")}
           </div>
         </div>
+
+        <section class="roulette-panel" aria-label="Рулетка">
+          <div class="roulette-heading">
+            <div class="section-heading"><h2>Рулетка</h2><span>ЕВРОПЕЙСКОЕ КОЛЕСО · 0–36</span></div>
+            <p>Красное / чёрное — ×2 · зелёный ноль — ×36</p>
+          </div>
+          <div class="roulette-window" aria-label="Лента чисел рулетки">
+            <div id="roulette-track" class="roulette-track"></div>
+            <span class="roulette-marker" aria-hidden="true"></span>
+          </div>
+          <div class="roulette-controls">
+            <label class="roulette-stake">Ставка <span><input id="roulette-stake" type="number" min="1" max="1000000" step="1" value="10" inputmode="numeric"><i class="ph ph-coin" aria-hidden="true"></i></span></label>
+            <div class="roulette-bets" role="group" aria-label="Выберите цвет">
+              <button class="roulette-bet roulette-bet--red" data-roulette="red"><span></span>Красное <small>×2</small></button>
+              <button class="roulette-bet roulette-bet--black" data-roulette="black"><span></span>Чёрное <small>×2</small></button>
+              <button class="roulette-bet roulette-bet--green" data-roulette="green"><span></span>Зелёное <small>×36</small></button>
+            </div>
+            <p id="roulette-result" class="roulette-result" aria-live="polite">Выберите сумму и цвет</p>
+          </div>
+        </section>
       </section>
     </div>
 
