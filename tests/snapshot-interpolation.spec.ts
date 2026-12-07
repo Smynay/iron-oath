@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { SnapshotInterpolation } from "../src/snapshot-interpolation";
 import type { GameSnapshot } from "../src/types";
+import { freshMiniGame } from "../src/minigames";
 
 function snapshotAt(x: number, clicks: number): GameSnapshot {
   const player = {
@@ -36,6 +37,7 @@ function snapshotAt(x: number, clicks: number): GameSnapshot {
     event: "",
     rouletteCooldown: 0,
     rouletteResult: null,
+    miniGames: { left: freshMiniGame(), right: freshMiniGame() },
   };
 }
 

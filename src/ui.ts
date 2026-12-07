@@ -1,9 +1,11 @@
 import { UPGRADE_IDS, WEAPONS, WEAPON_IDS, upgradeCost } from "./config";
 import type { UpgradeId, WeaponId } from "./config";
-import type { GameSnapshot, Side } from "./types";
+import type { GameCommand, GameSnapshot, Side } from "./types";
 import { appTemplate } from "./templates";
-import { ROULETTE_WHEEL, rouletteColor } from "./roulette";
+import { ROULETTE_WHEEL, rouletteColor, rouletteColorName } from "./roulette";
 import type { RouletteColor } from "./roulette";
+import { MINI_GAME_COLORS, freshMiniGame } from "./minigames";
+import type { MiniGameColor, MiniGameKind, MiniGameState } from "./minigames";
 
 export type UiAction =
   | "training"
@@ -21,10 +23,13 @@ export type UiAction =
   | "copy-answer"
   | "cancel-peer"
   | "restart"
-  | "menu";
+  | "menu"
+  | "minigame-close"
+  | "minigame-restart";
 
 export interface UiHandlers {
   action: (action: UiAction) => void;
+  minigame: (command: GameCommand) => void;
   roulette: (color: RouletteColor, stake: number) => void;
   weapon: (weapon: WeaponId) => void;
   upgrade: (upgrade: UpgradeId) => void;
@@ -46,6 +51,15 @@ export class UI {
   private rouletteId = 0;
   private rouletteFrame: number | null = null;
   private rouletteTimer: number | null = null;
+  private rouletteNoticeTimer: number | null = null;
+  private localSide: Side = "left";
+  private miniGames: Record<Side, MiniGameState> = {
+    left: freshMiniGame(),
+    right: freshMiniGame(),
+  };
+  private activeMiniGame: MiniGameKind | null = null;
+  private miniGameViewKey = "";
+  private selectedStoneIndex: number | null = null;
 
   constructor(root: HTMLElement, handlers: UiHandlers) {
     root.innerHTML = appTemplate();
@@ -59,7 +73,29 @@ export class UI {
       const weapon = button.dataset["weapon"];
       const upgrade = button.dataset["upgrade"];
       const roulette = button.dataset["roulette"];
-      if (action) handlers.action(action as UiAction);
+      const minigame = button.dataset["minigameStart"];
+      const stone = button.dataset["minigameStone"];
+      const bag = button.dataset["minigameBag"];
+      const memoryColor = button.dataset["minigameMemory"];
+      const reaction = button.dataset["minigameReact"];
+      if (action === "minigame-close") this.closeMiniGame();
+      else if (action === "minigame-restart") {
+        if (this.activeMiniGame)
+          handlers.minigame({ type: "miniGameStart", game: this.activeMiniGame });
+      } else if (action) handlers.action(action as UiAction);
+      else if (minigame) this.showMiniGame(minigame as MiniGameKind, handlers);
+      else if (stone !== undefined) this.selectStone(Number(stone));
+      else if (bag && this.selectedStoneIndex !== null) {
+        handlers.minigame({
+          type: "miniGameSort",
+          index: this.selectedStoneIndex,
+          color: bag as MiniGameColor,
+        });
+        this.selectedStoneIndex = null;
+        this.updateStoneSelection();
+      } else if (memoryColor)
+        handlers.minigame({ type: "miniGameMemory", color: memoryColor as MiniGameColor });
+      else if (reaction) handlers.minigame({ type: "miniGameReact" });
       else if (roulette) {
         const stake = Number(byId<HTMLInputElement>("roulette-stake").value);
         if (Number.isSafeInteger(stake) && stake >= 1)
@@ -82,6 +118,8 @@ export class UI {
     power: number,
   ): void {
     const player = snapshot.players[side];
+    this.localSide = side;
+    this.miniGames = snapshot.miniGames;
     byId("timer").textContent = this.time(snapshot.remaining);
     byId("gold").textContent = Math.floor(player.gold).toString();
     byId("income").textContent = `+${3 + player.economyLevel * 2} / сек`;
@@ -96,7 +134,9 @@ export class UI {
       snapshot.rouletteCooldown,
       snapshot.rouletteResult,
       snapshot.phase,
+      side,
     );
+    this.updateMiniGames(snapshot.phase);
     byId("left-name").textContent = side === "left" ? "ВАШ ЗАМОК" : "ЗАМОК СОПЕРНИКА";
     byId("right-name").textContent = side === "right" ? "ВАШ ЗАМОК" : "ЗАМОК СОПЕРНИКА";
     this.updateHealth(snapshot, "left");
@@ -144,14 +184,23 @@ export class UI {
     cooldown: number,
     result: GameSnapshot["rouletteResult"],
     phase: GameSnapshot["phase"],
+    localSide: Side,
   ): void {
     this.rouletteGold = gold;
     this.rouletteCooldown = cooldown;
     this.roulettePlaying = phase === "playing";
     this.updateRouletteAvailability();
+    if (!result && this.rouletteId > 0) {
+      this.rouletteId = 0;
+      this.rouletteAnimating = false;
+      this.renderRouletteStrip(null);
+      byId("roulette-result").textContent = "Выберите сумму и цвет";
+      this.clearRouletteNotice();
+      this.updateRouletteAvailability();
+    }
     if (result && result.id > this.rouletteId) {
       this.rouletteId = result.id;
-      this.renderRouletteStrip(result);
+      this.renderRouletteStrip(result, localSide);
     }
   }
 
@@ -171,7 +220,10 @@ export class UI {
       !this.roulettePlaying || this.rouletteCooldown > 0;
   }
 
-  private renderRouletteStrip(result: NonNullable<GameSnapshot["rouletteResult"]> | null): void {
+  private renderRouletteStrip(
+    result: NonNullable<GameSnapshot["rouletteResult"]> | null,
+    localSide = this.localSide,
+  ): void {
     if (this.rouletteFrame !== null) cancelAnimationFrame(this.rouletteFrame);
     if (this.rouletteTimer !== null) window.clearTimeout(this.rouletteTimer);
     this.rouletteFrame = null;
@@ -200,6 +252,12 @@ export class UI {
 
     const output = byId("roulette-result");
     output.textContent = "Колесо крутится…";
+    const self = result.side === localSide;
+    const playerName = self ? "Вы" : "Соперник";
+    this.showRouletteNotice(
+      `${playerName} ${self ? "поставили" : "поставил"} ${result.stake} золота на ${rouletteColorName(result.bet)}`,
+      "spinning",
+    );
     this.rouletteAnimating = true;
     this.updateRouletteAvailability();
     void track.offsetWidth;
@@ -225,10 +283,224 @@ export class UI {
         output.textContent = won
           ? `Выпало ${result.number} (${colorLabel}) — выигрыш ${result.payout} золота`
           : `Выпало ${result.number} (${colorLabel}) — ставка ${result.stake} золота проиграла`;
+        const net = result.payout - result.stake;
+        this.showRouletteNotice(
+          won
+            ? `${playerName} ${self ? "выиграли" : "выиграл"} +${net} золота (выплата ${result.payout})`
+            : `${playerName} ${self ? "проиграли" : "проиграл"} −${result.stake} золота`,
+          won ? "win" : "loss",
+        );
         this.rouletteAnimating = false;
         this.updateRouletteAvailability();
       }, 2650);
     });
+  }
+
+  private showRouletteNotice(text: string, result: "spinning" | "win" | "loss"): void {
+    if (this.rouletteNoticeTimer !== null) window.clearTimeout(this.rouletteNoticeTimer);
+    this.rouletteNoticeTimer = null;
+    const notice = byId("roulette-notice");
+    notice.textContent = text;
+    notice.className = `roulette-notice roulette-notice--${result}`;
+    notice.hidden = false;
+    if (result !== "spinning") {
+      this.rouletteNoticeTimer = window.setTimeout(() => {
+        notice.hidden = true;
+        this.rouletteNoticeTimer = null;
+      }, 5000);
+    }
+  }
+
+  private clearRouletteNotice(): void {
+    if (this.rouletteNoticeTimer !== null) window.clearTimeout(this.rouletteNoticeTimer);
+    this.rouletteNoticeTimer = null;
+    byId("roulette-notice").hidden = true;
+  }
+
+  private showMiniGame(kind: MiniGameKind, handlers: UiHandlers): void {
+    this.activeMiniGame = kind;
+    this.selectedStoneIndex = null;
+    this.miniGameViewKey = "";
+    byId("minigame").hidden = false;
+    const state = this.miniGames[this.localSide];
+    if (
+      state.game !== kind ||
+      state.status === "idle" ||
+      state.status === "finished" ||
+      state.status === "false-start"
+    )
+      handlers.minigame({ type: "miniGameStart", game: kind });
+    this.updateMiniGameView();
+    byId("minigame").querySelector<HTMLButtonElement>(".close-button")?.focus();
+  }
+
+  private closeMiniGame(): void {
+    byId("minigame").hidden = true;
+    this.activeMiniGame = null;
+    this.selectedStoneIndex = null;
+    this.miniGameViewKey = "";
+  }
+
+  private selectStone(index: number): void {
+    const state = this.miniGames[this.localSide];
+    if (state.status !== "sorting" || state.placed[index] !== null) return;
+    this.selectedStoneIndex = index;
+    this.updateStoneSelection();
+  }
+
+  private updateMiniGames(phase: GameSnapshot["phase"]): void {
+    const current = this.miniGames[this.localSide];
+    const busy =
+      current.status !== "idle" &&
+      current.status !== "finished" &&
+      current.status !== "false-start";
+    for (const button of document.querySelectorAll<HTMLButtonElement>("[data-minigame-start]")) {
+      button.disabled =
+        phase !== "playing" || (busy && button.dataset["minigameStart"] !== current.game);
+    }
+    if (phase === "finished" && this.activeMiniGame) this.closeMiniGame();
+    this.updateMiniGameView();
+  }
+
+  private updateMiniGameView(): void {
+    if (!this.activeMiniGame || byId("minigame").hidden) return;
+    const state = this.miniGames[this.localSide];
+    const title = byId("minigame-title");
+    const description = byId("minigame-description");
+    const content = byId("minigame-content");
+    const feedback = byId("minigame-feedback");
+    const restart = byId<HTMLButtonElement>("minigame-restart");
+    const titles: Record<MiniGameKind, string> = {
+      sorting: "Цветные камни",
+      reaction: "Реакция кузнеца",
+      memory: "Память стража",
+    };
+    const descriptions: Record<MiniGameKind, string> = {
+      sorting: "Выбери камень, затем положи его в мешочек такого же цвета.",
+      reaction: "Не нажимай заранее. Поймай момент, когда вспыхнет сигнал.",
+      memory: "Запомни порядок пяти цветов и повтори его.",
+    };
+    title.textContent = titles[this.activeMiniGame];
+    description.textContent = descriptions[this.activeMiniGame];
+
+    if (state.game !== this.activeMiniGame) {
+      content.innerHTML = '<p class="minigame-waiting">Готовим игру…</p>';
+      feedback.textContent = "";
+      restart.hidden = true;
+      this.miniGameViewKey = "";
+      return;
+    }
+
+    const viewKey = JSON.stringify([
+      state.sessionId,
+      state.game,
+      state.status,
+      state.stones,
+      state.placed,
+      state.sequence,
+      state.progress,
+      state.correct,
+      state.reward,
+    ]);
+    if (viewKey !== this.miniGameViewKey) {
+      this.miniGameViewKey = viewKey;
+      content.innerHTML = this.miniGameMarkup(state);
+      feedback.textContent = this.miniGameFeedback(state);
+      restart.hidden = state.status !== "finished" && state.status !== "false-start";
+      this.updateStoneSelection();
+    }
+    const countdown = document.getElementById("mini-reaction-countdown");
+    if (countdown && state.status === "reaction-wait")
+      countdown.textContent = `${Math.max(0, state.remaining).toFixed(1)} сек`;
+    const elapsed = document.getElementById("mini-reaction-elapsed");
+    if (elapsed && state.status === "reaction-ready")
+      elapsed.textContent = `${Math.round(state.elapsed * 1000)} мс`;
+  }
+
+  private miniGameMarkup(state: MiniGameState): string {
+    if (state.status === "sorting") {
+      const bags = MINI_GAME_COLORS.map((color) => {
+        const count = state.placed.filter((placed) => placed === color).length;
+        return `<button class="minigame-bag minigame-color--${color}" data-minigame-bag="${color}">
+          <i class="ph ph-bag" aria-hidden="true"></i><span>${this.colorName(color)} мешочек</span><b>${count}</b>
+        </button>`;
+      }).join("");
+      const stones = state.stones
+        .map(
+          (
+            color,
+            index,
+          ) => `<button class="minigame-stone minigame-color--${color}" data-minigame-stone="${index}"
+            aria-label="${this.colorName(color)} камень ${index + 1}" aria-pressed="false"${state.placed[index] !== null ? " disabled" : ""}>
+            <i class="ph ph-diamond" aria-hidden="true"></i><small>${index + 1}</small>
+          </button>`,
+        )
+        .join("");
+      return `<p class="minigame-progress">Разложено ${state.progress} / 10 · верно ${state.correct}</p>
+        <div class="minigame-stones">${stones}</div><div class="minigame-bags">${bags}</div>`;
+    }
+    if (state.status === "reaction-wait" || state.status === "reaction-ready") {
+      const ready = state.status === "reaction-ready";
+      return `<p id="mini-reaction-countdown" class="reaction-countdown">${ready ? "СИГНАЛ!" : `${state.remaining.toFixed(1)} сек`}</p>
+        <p id="mini-reaction-elapsed" class="reaction-elapsed">${ready ? `${Math.round(state.elapsed * 1000)} мс` : "Не нажимай заранее"}</p>
+        <button class="reaction-button${ready ? " reaction-button--ready" : ""}" data-minigame-react="true">${ready ? "ЖМИ!" : "ЖДУ СИГНАЛА…"}</button>`;
+    }
+    if (state.status === "memory-show" || state.status === "memory-input") {
+      const showing = state.status === "memory-show";
+      const sequence = state.sequence
+        .map((color, index) => {
+          const visible = showing;
+          const complete = index < state.progress;
+          return `<span class="memory-dot${visible ? ` minigame-color--${color}` : ""}${complete ? " memory-dot--done" : ""}">
+            ${visible ? "" : complete ? "✓" : "?"}
+          </span>`;
+        })
+        .join("");
+      const choices = showing
+        ? ""
+        : `<div class="memory-choices">${MINI_GAME_COLORS.map((color) => `<button class="memory-choice minigame-color--${color}" data-minigame-memory="${color}">${this.colorName(color)}</button>`).join("")}</div>`;
+      return `<p class="minigame-progress">${showing ? "Запомни последовательность…" : `Шаг ${state.progress + 1} / 5`}</p>
+        <div class="memory-sequence">${sequence}</div>${choices}`;
+    }
+    if (state.status === "finished") {
+      return `<div class="minigame-reward"><i class="ph ph-coin" aria-hidden="true"></i><strong>+${state.reward ?? 0}</strong><span>золота</span></div>`;
+    }
+    if (state.status === "false-start")
+      return '<div class="minigame-false-start"><i class="ph ph-warning-circle" aria-hidden="true"></i><strong>Слишком рано!</strong></div>';
+    return '<p class="minigame-waiting">Готовим игру…</p>';
+  }
+
+  private miniGameFeedback(state: MiniGameState): string {
+    if (state.status === "finished") {
+      if (state.game === "sorting") return `Правильно разложено: ${state.correct} из 10.`;
+      if (state.game === "memory") return `Совпадений: ${state.correct} из 5.`;
+      if (state.game === "reaction")
+        return `Время реакции: ${Math.round(state.elapsed * 1000)} мс.`;
+    }
+    if (state.status === "false-start") return "Нажми «Играть ещё раз» и дождись сигнала.";
+    if (state.status === "sorting") return "Сначала выбери камень, потом подходящий мешочек.";
+    if (state.status === "memory-show") return "Запомни порядок цветов.";
+    if (state.status === "memory-input") return "Теперь повтори порядок.";
+    if (state.status === "reaction-wait") return "Жди вспышку, не нажимай заранее!";
+    if (state.status === "reaction-ready") return "Сигнал! Нажимай как можно быстрее.";
+    return "";
+  }
+
+  private colorName(color: MiniGameColor): string {
+    return {
+      red: "Красный",
+      blue: "Синий",
+      green: "Зелёный",
+      yellow: "Жёлтый",
+    }[color];
+  }
+
+  private updateStoneSelection(): void {
+    for (const stone of document.querySelectorAll<HTMLButtonElement>("[data-minigame-stone]")) {
+      const selected = Number(stone.dataset["minigameStone"]) === this.selectedStoneIndex;
+      stone.classList.toggle("selected", selected);
+      stone.setAttribute("aria-pressed", String(selected));
+    }
   }
 
   private time(seconds: number): string {
@@ -244,6 +516,7 @@ export class UI {
     this.resultShown = false;
     this.rouletteId = 0;
     this.rouletteAnimating = false;
+    this.clearRouletteNotice();
     byId("roulette-result").textContent = "Выберите сумму и цвет";
     this.renderRouletteStrip(null);
     this.canvas.focus({ preventScroll: true });

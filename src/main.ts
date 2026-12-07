@@ -49,6 +49,7 @@ const peer = new PeerConnection({
 
 const ui = new UI(root, {
   action: (action) => handleAction(action),
+  minigame: (command) => issue(command),
   weapon: (weapon) => {
     selected = weapon;
   },

@@ -1,6 +1,8 @@
 import { z } from "zod";
 import type { UpgradeId, WeaponId } from "./config";
 import type { RouletteColor } from "./roulette";
+import { MINI_GAME_COLORS, MINI_GAME_KINDS } from "./minigames";
+import type { MiniGameState } from "./minigames";
 
 export type Side = "left" | "right";
 export type Phase = "menu" | "playing" | "finished";
@@ -40,6 +42,7 @@ export interface GameSnapshot {
   event: string;
   rouletteCooldown: number;
   rouletteResult: RouletteResult | null;
+  miniGames: Record<Side, MiniGameState>;
 }
 
 export interface RouletteResult {
@@ -56,11 +59,38 @@ export type GameCommand =
   | { type: "fire"; weapon: WeaponId; angle: number; power: number }
   | { type: "upgrade"; upgrade: UpgradeId }
   | { type: "roulette"; color: RouletteColor; stake: number }
+  | { type: "miniGameStart"; game: (typeof MINI_GAME_KINDS)[number] }
+  | { type: "miniGameSort"; index: number; color: (typeof MINI_GAME_COLORS)[number] }
+  | { type: "miniGameReact" }
+  | { type: "miniGameMemory"; color: (typeof MINI_GAME_COLORS)[number] }
   | { type: "restart" };
 
 const weaponSchema = z.enum(["stone", "fire", "scatter", "ram"]);
 const upgradeSchema = z.enum(["damage", "economy", "armor"]);
 const rouletteColorSchema = z.enum(["red", "black", "green"]);
+const miniGameColorSchema = z.enum(MINI_GAME_COLORS);
+const miniGameSchema = z.object({
+  sessionId: z.number().int().nonnegative(),
+  game: z.enum(MINI_GAME_KINDS).nullable(),
+  status: z.enum([
+    "idle",
+    "sorting",
+    "reaction-wait",
+    "reaction-ready",
+    "memory-show",
+    "memory-input",
+    "finished",
+    "false-start",
+  ]),
+  stones: z.array(miniGameColorSchema).max(10),
+  placed: z.array(miniGameColorSchema.nullable()).max(10),
+  sequence: z.array(miniGameColorSchema).max(5),
+  progress: z.number().int().min(0).max(10),
+  correct: z.number().int().min(0).max(10),
+  remaining: z.number().min(0),
+  elapsed: z.number().min(0),
+  reward: z.number().int().min(0).max(100).nullable(),
+});
 export const commandSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("click") }),
   z.object({
@@ -75,6 +105,14 @@ export const commandSchema = z.discriminatedUnion("type", [
     color: rouletteColorSchema,
     stake: z.number().int().min(1).max(1_000_000),
   }),
+  z.object({ type: z.literal("miniGameStart"), game: z.enum(MINI_GAME_KINDS) }),
+  z.object({
+    type: z.literal("miniGameSort"),
+    index: z.number().int().min(0).max(9),
+    color: miniGameColorSchema,
+  }),
+  z.object({ type: z.literal("miniGameReact") }),
+  z.object({ type: z.literal("miniGameMemory"), color: miniGameColorSchema }),
   z.object({ type: z.literal("restart") }),
 ]);
 
@@ -119,6 +157,7 @@ export const snapshotSchema = z.object({
       payout: z.number().int().min(0),
     })
     .nullable(),
+  miniGames: z.object({ left: miniGameSchema, right: miniGameSchema }),
 });
 export const networkMessageSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("snapshot"), snapshot: snapshotSchema }),

@@ -4,6 +4,15 @@ import type { UpgradeId, WeaponId } from "./config";
 import type { GameCommand, GameSnapshot, Phase, PlayerState, Side } from "./types";
 import { ROULETTE_WHEEL, rouletteColor, rouletteColorName } from "./roulette";
 import {
+  createMemorySequence,
+  createSortingStones,
+  freshMiniGame,
+  memoryReward,
+  reactionReward,
+  sortingReward,
+} from "./minigames";
+import type { MiniGameKind, MiniGameState } from "./minigames";
+import {
   bodyMeta,
   buildCastle,
   createPhysicsWorld,
@@ -32,6 +41,10 @@ export class Game {
   private rouletteCooldown = 0;
   private rouletteResult: GameSnapshot["rouletteResult"] = null;
   private rouletteSequence = 0;
+  private miniGames: Record<Side, MiniGameState> = {
+    left: freshMiniGame(),
+    right: freshMiniGame(),
+  };
   private players: Record<Side, PlayerState> = { left: freshPlayer(), right: freshPlayer() };
   private phase: Phase = "menu";
   private remaining: number = WORLD.roundSeconds;
@@ -66,6 +79,7 @@ export class Game {
     this.rouletteCooldown = 0;
     this.rouletteResult = null;
     this.rouletteSequence = 0;
+    this.miniGames = { left: freshMiniGame(), right: freshMiniGame() };
     this.destroyed.clear();
     this.engine = this.createWorld();
     this.start();
@@ -137,6 +151,14 @@ export class Game {
         return this.upgrade(side, command.upgrade);
       case "roulette":
         return this.roulette(side, command.color, command.stake);
+      case "miniGameStart":
+        return this.startMiniGame(side, command.game);
+      case "miniGameSort":
+        return this.sortMiniGameStone(side, command.index, command.color);
+      case "miniGameReact":
+        return this.reactMiniGame(side);
+      case "miniGameMemory":
+        return this.chooseMiniGameMemoryColor(side, command.color);
       case "fire":
         return this.fire(side, command.weapon, command.angle, command.power);
     }
@@ -168,6 +190,105 @@ export class Game {
         ? `Рулетка: ${number} ${rouletteColorName(rouletteColor(number))} — выплата ${payout} золота`
         : `Рулетка: ${number} ${rouletteColorName(rouletteColor(number))} — ставка проиграла`;
     return true;
+  }
+
+  private startMiniGame(side: Side, kind: MiniGameKind): boolean {
+    const current = this.miniGames[side];
+    if (
+      current.status !== "idle" &&
+      current.status !== "finished" &&
+      current.status !== "false-start"
+    )
+      return false;
+
+    const next = freshMiniGame(current.sessionId + 1);
+    next.game = kind;
+    switch (kind) {
+      case "sorting":
+        next.status = "sorting";
+        next.stones = createSortingStones(this.random);
+        next.placed = Array.from({ length: 10 }, () => null);
+        break;
+      case "reaction":
+        next.status = "reaction-wait";
+        next.remaining = 1.2 + this.random() * 1.6;
+        break;
+      case "memory":
+        next.status = "memory-show";
+        next.sequence = createMemorySequence(this.random);
+        next.remaining = 2.2;
+        break;
+    }
+    this.miniGames[side] = next;
+    return true;
+  }
+
+  private sortMiniGameStone(
+    side: Side,
+    index: number,
+    color: "red" | "blue" | "green" | "yellow",
+  ): boolean {
+    const state = this.miniGames[side];
+    if (state.status !== "sorting" || index < 0 || index >= state.stones.length) return false;
+    if (state.placed[index] !== null) return false;
+
+    state.placed[index] = color;
+    state.progress += 1;
+    if (state.stones[index] === color) state.correct += 1;
+    if (state.progress === state.stones.length)
+      this.awardMiniGame(side, state, sortingReward(state.correct));
+    return true;
+  }
+
+  private reactMiniGame(side: Side): boolean {
+    const state = this.miniGames[side];
+    if (state.status === "reaction-wait") {
+      state.status = "false-start";
+      state.reward = 0;
+      return true;
+    }
+    if (state.status !== "reaction-ready") return false;
+
+    this.awardMiniGame(side, state, reactionReward(state.elapsed * 1000));
+    return true;
+  }
+
+  private chooseMiniGameMemoryColor(
+    side: Side,
+    color: "red" | "blue" | "green" | "yellow",
+  ): boolean {
+    const state = this.miniGames[side];
+    if (state.status !== "memory-input" || state.progress >= state.sequence.length) return false;
+    if (state.sequence[state.progress] === color) state.correct += 1;
+    state.progress += 1;
+    if (state.progress === state.sequence.length)
+      this.awardMiniGame(side, state, memoryReward(state.correct));
+    return true;
+  }
+
+  private awardMiniGame(side: Side, state: MiniGameState, reward: number): void {
+    state.status = "finished";
+    state.reward = reward;
+    this.players[side].gold += reward;
+    this.event = `${side === "left" ? "Левый" : "Правый"} игрок заработал ${reward} золота в мини-игре`;
+  }
+
+  private stepMiniGames(delta: number): void {
+    for (const side of ["left", "right"] as const) {
+      const state = this.miniGames[side];
+      if (state.status === "reaction-wait") {
+        state.remaining = Math.max(0, state.remaining - delta);
+        if (state.remaining <= 0) {
+          state.status = "reaction-ready";
+          state.elapsed = 0;
+        }
+      } else if (state.status === "reaction-ready") {
+        state.elapsed += delta;
+      } else if (state.status === "memory-show") {
+        state.remaining = Math.max(0, state.remaining - delta);
+        if (state.remaining <= 0) state.status = "memory-input";
+      }
+    }
   }
 
   private upgrade(side: Side, kind: UpgradeId): boolean {
@@ -214,6 +335,7 @@ export class Game {
     if (this.phase !== "playing") return;
     this.remaining = Math.max(0, this.remaining - delta);
     this.rouletteCooldown = Math.max(0, this.rouletteCooldown - delta);
+    this.stepMiniGames(delta);
     for (const side of ["left", "right"] as const) {
       const player = this.players[side];
       player.gold += (3 + player.economyLevel * 2) * delta;
@@ -288,6 +410,7 @@ export class Game {
       event: this.event,
       rouletteCooldown: this.rouletteCooldown,
       rouletteResult: this.rouletteResult,
+      miniGames: structuredClone(this.miniGames),
     };
   }
 }
