@@ -1,0 +1,108 @@
+name: PR preview
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish PR preview
+    if: github.event.action != 'closed' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+      REPOSITORY_NAME: ${{ github.event.repository.name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.5"
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Build PR preview
+        env:
+          BASE_PATH: /${{ github.event.repository.name }}/pr-preview/pr-${{ github.event.pull_request.number }}/
+          CI: "1"
+        run: bun run build
+      - name: Publish PR preview
+        uses: peaceiris/actions-gh-pages@84c30a85c19949d7eee79c4ff27748b70285e453 # v4.1.0
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: dist
+          destination_dir: pr-preview/pr-${{ github.event.pull_request.number }}
+          keep_files: true
+      - name: Add preview link to PR description
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          PREVIEW_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/pr-preview/pr-${{ github.event.pull_request.number }}/
+        with:
+          script: |
+            const start = '<!-- pr-preview-link -->';
+            const end = '<!-- /pr-preview-link -->';
+            const block = `${start}\n### Тестовое превью\n\n[Открыть сборку PR #${process.env.PR_NUMBER}](${process.env.PREVIEW_URL})\n${end}`;
+            const { data: pr } = await github.rest.pulls.get({
+              ...context.repo,
+              pull_number: Number(process.env.PR_NUMBER),
+            });
+            const body = pr.body || '';
+            const pattern = new RegExp(`\\n?${start}[\\s\\S]*?${end}`);
+            const updatedBody = pattern.test(body)
+              ? body.replace(pattern, `\n${block}`)
+              : `${body}${body ? '\n\n' : ''}${block}`;
+            await github.rest.pulls.update({
+              ...context.repo,
+              pull_number: Number(process.env.PR_NUMBER),
+              body: updatedBody,
+            });
+
+  cleanup:
+    name: Remove PR preview
+    if: github.event.action == 'closed' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+    steps:
+      - name: Prepare empty preview directory
+        run: mkdir -p empty
+      - name: Remove published PR preview
+        uses: peaceiris/actions-gh-pages@84c30a85c19949d7eee79c4ff27748b70285e453 # v4.1.0
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: empty
+          destination_dir: pr-preview/pr-${{ github.event.pull_request.number }}
+          keep_files: true
+      - name: Remove preview link from PR description
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const start = '<!-- pr-preview-link -->';
+            const end = '<!-- /pr-preview-link -->';
+            const { data: pr } = await github.rest.pulls.get({
+              ...context.repo,
+              pull_number: Number(process.env.PR_NUMBER),
+            });
+            const body = pr.body || '';
+            const pattern = new RegExp(`\\n?${start}[\\s\\S]*?${end}`);
+            if (!pattern.test(body)) return;
+            await github.rest.pulls.update({
+              ...context.repo,
+              pull_number: Number(process.env.PR_NUMBER),
+              body: body.replace(pattern, ''),
+            });
