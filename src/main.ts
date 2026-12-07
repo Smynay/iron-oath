@@ -186,7 +186,7 @@ window.addEventListener("keydown", (event) => {
     case " ":
     case "Space":
       event.preventDefault();
-      issue({ type: "click" });
+      if (!event.repeat) issue({ type: "click" });
       break;
     case "Enter":
       event.preventDefault();
