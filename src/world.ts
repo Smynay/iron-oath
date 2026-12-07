@@ -1,5 +1,5 @@
 import Matter from "matter-js";
-import { WORLD } from "./config";
+import { WEAPONS, WORLD } from "./config";
 import type { WeaponId } from "./config";
 import type { BodyKind, BodySnapshot, Side } from "./types";
 
@@ -91,15 +91,14 @@ export function buildCastle(engine: Matter.Engine, side: Side): void {
   addBody(engine, core, { width, height, hp: 720, maxHp: 720, kind: "core", side });
 }
 
-export function spawnProjectile(
-  engine: Matter.Engine,
+function createProjectile(
   side: Side,
   weapon: WeaponId,
   angle: number,
   speed: number,
   radius: number,
-  offset = 0,
-): void {
+  offset: number,
+): Matter.Body {
   const direction = side === "left" ? 1 : -1;
   const originX = side === "left" ? 432 : WORLD.width - 432;
   const originY = WORLD.ground - 66;
@@ -125,6 +124,20 @@ export function spawnProjectile(
     y: -Math.sin(radians) * speed,
   });
   Matter.Body.setAngularVelocity(body, direction * 0.16);
+  return body;
+}
+
+export function spawnProjectile(
+  engine: Matter.Engine,
+  side: Side,
+  weapon: WeaponId,
+  angle: number,
+  speed: number,
+  radius: number,
+  offset = 0,
+): void {
+  const body = createProjectile(side, weapon, angle, speed, radius, offset);
+  const actualRadius = weapon === "ram" ? 22 : radius;
   addBody(engine, body, {
     width: weapon === "ram" ? 54 : actualRadius * 2,
     height: weapon === "ram" ? 24 : actualRadius * 2,
@@ -133,6 +146,34 @@ export function spawnProjectile(
     kind: weapon === "ram" ? "ram" : "projectile",
     side,
     weapon,
+  });
+}
+
+export function projectileSpeed(weapon: WeaponId, power: number): number {
+  return WEAPONS[weapon].speed * 0.55 * (0.5 + power / 100);
+}
+
+export function predictProjectilePaths(
+  side: Side,
+  weapon: WeaponId,
+  angle: number,
+  power: number,
+): { x: number; y: number }[][] {
+  const speed = projectileSpeed(weapon, power);
+  const radius = WEAPONS[weapon].radius;
+  const offsets = weapon === "scatter" ? [-6, 0, 6] : [0];
+  return offsets.map((offset) => {
+    const engine = Matter.Engine.create({ enableSleeping: false });
+    const body = createProjectile(side, weapon, angle, speed, radius, offset);
+    Matter.Composite.add(engine.world, body);
+    const points: { x: number; y: number }[] = [];
+    for (let tick = 1; tick < 65; tick += 1) {
+      Matter.Engine.update(engine, 1000 / 60);
+      if (tick >= 3 && (tick - 3) % 4 === 0)
+        points.push({ x: body.position.x, y: body.position.y });
+      if (body.position.y > WORLD.ground) break;
+    }
+    return points;
   });
 }
 

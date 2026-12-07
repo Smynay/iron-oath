@@ -8,6 +8,7 @@ import {
   createPhysicsWorld,
   getCore,
   getSnapshotBodies,
+  projectileSpeed,
   removeBody,
   spawnProjectile,
 } from "./world";
@@ -164,7 +165,7 @@ export class Game {
     player.gold -= weapon.cost;
     player.cooldown = weapon.cooldown;
     player.shots += 1;
-    const speed = weapon.speed * 0.55 * (0.5 + power / 100);
+    const speed = projectileSpeed(id, power);
     const offsets = id === "scatter" ? [-6, 0, 6] : [0];
     for (const offset of offsets)
       spawnProjectile(this.engine, side, id, angle, speed, weapon.radius, offset);

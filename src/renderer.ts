@@ -1,6 +1,8 @@
 import { WORLD } from "./config";
+import type { WeaponId } from "./config";
 import type { BodySnapshot, GameSnapshot, Side } from "./types";
 import { drawCannon, drawScenery } from "./scenery";
+import { predictProjectilePaths } from "./world";
 
 interface Particle {
   x: number;
@@ -27,7 +29,13 @@ export class Renderer {
 
   constructor(private readonly canvas: HTMLCanvasElement) {}
 
-  render(snapshot: GameSnapshot, localSide: Side, angle: number, power: number): void {
+  render(
+    snapshot: GameSnapshot,
+    localSide: Side,
+    weapon: WeaponId,
+    angle: number,
+    power: number,
+  ): void {
     const now = performance.now();
     const delta = Math.min(0.05, (now - this.lastTime) / 1000);
     this.lastTime = now;
@@ -48,7 +56,7 @@ export class Renderer {
     drawCannon(ctx, "right", localSide === "right" ? angle : 45);
     for (const body of snapshot.bodies) this.drawBody(ctx, body);
     this.drawTrails(ctx, snapshot.bodies);
-    if (snapshot.phase === "playing") this.drawAim(ctx, localSide, angle, power);
+    if (snapshot.phase === "playing") this.drawAim(ctx, localSide, weapon, angle, power);
     this.updateAndDrawEffects(ctx, delta);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
   }
@@ -190,21 +198,20 @@ export class Renderer {
     }
   }
 
-  private drawAim(ctx: CanvasRenderingContext2D, side: Side, angle: number, power: number): void {
-    const direction = side === "left" ? 1 : -1;
-    const x = side === "left" ? 432 : WORLD.width - 432;
-    const y = WORLD.ground - 66;
-    const speed = 25 * 0.55 * (0.5 + power / 100);
-    const vx = Math.cos((angle * Math.PI) / 180) * speed * direction;
-    const vy = -Math.sin((angle * Math.PI) / 180) * speed;
+  private drawAim(
+    ctx: CanvasRenderingContext2D,
+    side: Side,
+    weapon: WeaponId,
+    angle: number,
+    power: number,
+  ): void {
     ctx.fillStyle = "rgba(242,236,220,.72)";
-    for (let tick = 3; tick < 65; tick += 4) {
-      const px = x + vx * tick;
-      const py = y + vy * tick + 0.139 * tick * tick;
-      if (py > WORLD.ground) break;
-      ctx.beginPath();
-      ctx.arc(px, py, 3.5, 0, Math.PI * 2);
-      ctx.fill();
+    for (const path of predictProjectilePaths(side, weapon, angle, power)) {
+      for (const point of path) {
+        ctx.beginPath();
+        ctx.arc(point.x, point.y, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
   }
 

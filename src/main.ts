@@ -259,6 +259,7 @@ function frame(now: number): void {
   renderer.render(
     authority ? snapshot : snapshotInterpolation.sample(now, snapshot),
     localSide,
+    selected,
     angle,
     power,
   );
