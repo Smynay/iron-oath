@@ -1,3 +1,5 @@
+/// <reference types="vite/client" />
+
 import { commandSchema, networkMessageSchema } from "./types";
 import type { GameCommand, GameSnapshot, NetworkMessage } from "./types";
 
@@ -30,9 +32,22 @@ export class PeerConnection {
 
   private createPeer(): RTCPeerConnection {
     this.close();
-    const peer = new RTCPeerConnection({
-      iceServers: [{ urls: ["stun:stun.l.google.com:19302"] }],
-    });
+    const iceServers: RTCIceServer[] = [
+      { urls: ["stun:stun.l.google.com:19302", "stun:stun.cloudflare.com:3478"] },
+    ];
+    const turnUrls = (import.meta.env["VITE_TURN_URLS"] ?? "")
+      .split(",")
+      .map((url: string) => url.trim())
+      .filter(Boolean);
+    if (turnUrls.length > 0) {
+      const username = import.meta.env["VITE_TURN_USERNAME"];
+      const credential = import.meta.env["VITE_TURN_CREDENTIAL"];
+      if (!username || !credential) {
+        throw new TypeError("Для TURN задайте адрес, имя пользователя и пароль");
+      }
+      iceServers.push({ urls: turnUrls, username, credential });
+    }
+    const peer = new RTCPeerConnection({ iceServers });
     this.peer = peer;
     peer.onconnectionstatechange = () => {
       this.callbacks.onStatus(`Соединение: ${peer.connectionState}`);
