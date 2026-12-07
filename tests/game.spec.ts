@@ -63,6 +63,47 @@ test("keyboard mining, firing and an economy purchase change authoritative playe
   await expect(page.locator("#click-gain")).toHaveText("+3");
 });
 
+test("a green roulette bet spins to zero and pays out", async ({ page }) => {
+  await page.addInitScript(() => {
+    Math.random = () => 0;
+  });
+  await startTraining(page);
+
+  await page.locator('[data-roulette="green"]').click();
+
+  await expect(page.locator("#gold")).toHaveText("440");
+  await expect(page.locator("#roulette-result")).toHaveText(
+    "Выпало 0 (зелёное) — выигрыш 360 золота",
+    { timeout: 8_000 },
+  );
+  await expect(page.locator('[data-roulette="red"]')).toBeDisabled();
+});
+
+test("roulette controls stay within the viewport on desktop, tablet, and mobile", async ({
+  page,
+}) => {
+  await page.goto("/");
+
+  for (const width of [1440, 1000, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    const layout = await page.locator(".roulette-panel").evaluate((panel) => {
+      const bounds = panel.getBoundingClientRect();
+      const bets = panel.querySelector(".roulette-bets")!;
+      return {
+        left: bounds.left,
+        right: bounds.right,
+        viewport: window.innerWidth,
+        betsWidth: bets.clientWidth,
+        betsScrollWidth: bets.scrollWidth,
+      };
+    });
+
+    expect(layout.left).toBeGreaterThanOrEqual(0);
+    expect(layout.right).toBeLessThanOrEqual(layout.viewport);
+    expect(layout.betsScrollWidth).toBeLessThanOrEqual(layout.betsWidth);
+  }
+});
+
 test("an unlocked fire pot damages the enemy core through the outer wall", async ({ page }) => {
   await startTraining(page);
 
@@ -97,6 +138,13 @@ test("guest commands reach the host over a real WebRTC data channel", async ({ c
 
   await expect(guest.locator("#clicks")).toHaveText("6");
   await expect(guest.locator("#shots")).toHaveText("1");
+
+  await guest.locator('[data-roulette="red"]').click();
+  await expect(host.locator("#roulette-result")).toHaveText(/Выпало \d+/, { timeout: 8_000 });
+  await expect(guest.locator("#roulette-result")).toHaveText(/Выпало \d+/, { timeout: 8_000 });
+  expect(await guest.locator("#roulette-result").textContent()).toBe(
+    await host.locator("#roulette-result").textContent(),
+  );
 });
 
 test("an invitation can be pasted after copying without the Clipboard API", async ({ page }) => {

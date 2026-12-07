@@ -2,6 +2,7 @@ import Matter from "matter-js";
 import { UPGRADES, WEAPONS, WORLD, upgradeCost } from "./config";
 import type { UpgradeId, WeaponId } from "./config";
 import type { GameCommand, GameSnapshot, Phase, PlayerState, Side } from "./types";
+import { ROULETTE_WHEEL, rouletteColor, rouletteColorName } from "./roulette";
 import {
   bodyMeta,
   buildCastle,
@@ -28,6 +29,9 @@ function freshPlayer(): PlayerState {
 
 export class Game {
   private engine: Matter.Engine;
+  private rouletteCooldown = 0;
+  private rouletteResult: GameSnapshot["rouletteResult"] = null;
+  private rouletteSequence = 0;
   private players: Record<Side, PlayerState> = { left: freshPlayer(), right: freshPlayer() };
   private phase: Phase = "menu";
   private remaining: number = WORLD.roundSeconds;
@@ -37,7 +41,7 @@ export class Game {
   private aiClock = 0;
   private aiShotClock = 2;
 
-  constructor() {
+  constructor(private readonly random: () => number = Math.random) {
     this.engine = this.createWorld();
   }
 
@@ -59,6 +63,9 @@ export class Game {
     this.winner = null;
     this.aiClock = 0;
     this.aiShotClock = 2;
+    this.rouletteCooldown = 0;
+    this.rouletteResult = null;
+    this.rouletteSequence = 0;
     this.destroyed.clear();
     this.engine = this.createWorld();
     this.start();
@@ -128,9 +135,39 @@ export class Game {
       }
       case "upgrade":
         return this.upgrade(side, command.upgrade);
+      case "roulette":
+        return this.roulette(side, command.color, command.stake);
       case "fire":
         return this.fire(side, command.weapon, command.angle, command.power);
     }
+  }
+
+  private roulette(side: Side, bet: "red" | "black" | "green", stake: number): boolean {
+    const player = this.players[side];
+    if (
+      this.rouletteCooldown > 0 ||
+      !Number.isSafeInteger(stake) ||
+      stake < 1 ||
+      stake > 1_000_000 ||
+      stake > Math.floor(player.gold)
+    )
+      return false;
+
+    const randomValue = this.random();
+    const wheelIndex = Math.floor(
+      Math.max(0, Math.min(0.999999999, randomValue)) * ROULETTE_WHEEL.length,
+    );
+    const number = ROULETTE_WHEEL[wheelIndex] ?? 0;
+    const payout = rouletteColor(number) === bet ? stake * (bet === "green" ? 36 : 2) : 0;
+    player.gold += payout - stake;
+    this.rouletteSequence += 1;
+    this.rouletteResult = { id: this.rouletteSequence, side, bet, stake, number, payout };
+    this.rouletteCooldown = 3.2;
+    this.event =
+      payout > 0
+        ? `Рулетка: ${number} ${rouletteColorName(rouletteColor(number))} — выплата ${payout} золота`
+        : `Рулетка: ${number} ${rouletteColorName(rouletteColor(number))} — ставка проиграла`;
+    return true;
   }
 
   private upgrade(side: Side, kind: UpgradeId): boolean {
@@ -176,6 +213,7 @@ export class Game {
   step(delta: number, training: boolean): void {
     if (this.phase !== "playing") return;
     this.remaining = Math.max(0, this.remaining - delta);
+    this.rouletteCooldown = Math.max(0, this.rouletteCooldown - delta);
     for (const side of ["left", "right"] as const) {
       const player = this.players[side];
       player.gold += (3 + player.economyLevel * 2) * delta;
@@ -248,6 +286,8 @@ export class Game {
       bodies: getSnapshotBodies(this.engine),
       winner: this.winner,
       event: this.event,
+      rouletteCooldown: this.rouletteCooldown,
+      rouletteResult: this.rouletteResult,
     };
   }
 }

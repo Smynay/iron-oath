@@ -2,6 +2,8 @@ import { UPGRADE_IDS, WEAPONS, WEAPON_IDS, upgradeCost } from "./config";
 import type { UpgradeId, WeaponId } from "./config";
 import type { GameSnapshot, Side } from "./types";
 import { appTemplate } from "./templates";
+import { ROULETTE_WHEEL, rouletteColor } from "./roulette";
+import type { RouletteColor } from "./roulette";
 
 export type UiAction =
   | "training"
@@ -23,6 +25,7 @@ export type UiAction =
 
 export interface UiHandlers {
   action: (action: UiAction) => void;
+  roulette: (color: RouletteColor, stake: number) => void;
   weapon: (weapon: WeaponId) => void;
   upgrade: (upgrade: UpgradeId) => void;
 }
@@ -36,6 +39,13 @@ function byId<T extends HTMLElement>(id: string): T {
 export class UI {
   readonly canvas: HTMLCanvasElement;
   private resultShown = false;
+  private rouletteGold = 0;
+  private rouletteCooldown = 0;
+  private roulettePlaying = false;
+  private rouletteAnimating = false;
+  private rouletteId = 0;
+  private rouletteFrame: number | null = null;
+  private rouletteTimer: number | null = null;
 
   constructor(root: HTMLElement, handlers: UiHandlers) {
     root.innerHTML = appTemplate();
@@ -48,10 +58,20 @@ export class UI {
       const action = button.dataset["action"];
       const weapon = button.dataset["weapon"];
       const upgrade = button.dataset["upgrade"];
+      const roulette = button.dataset["roulette"];
       if (action) handlers.action(action as UiAction);
-      else if (weapon) handlers.weapon(weapon as WeaponId);
+      else if (roulette) {
+        const stake = Number(byId<HTMLInputElement>("roulette-stake").value);
+        if (Number.isSafeInteger(stake) && stake >= 1)
+          handlers.roulette(roulette as RouletteColor, stake);
+      } else if (weapon) handlers.weapon(weapon as WeaponId);
       else if (upgrade) handlers.upgrade(upgrade as UpgradeId);
     });
+    root.addEventListener("input", (event) => {
+      if (event.target instanceof HTMLInputElement && event.target.id === "roulette-stake")
+        this.updateRouletteAvailability();
+    });
+    this.renderRouletteStrip(null);
   }
 
   update(
@@ -71,6 +91,12 @@ export class UI {
     byId("angle-value").textContent = `${Math.round(angle)}°`;
     byId("power-value").textContent = `${Math.round(power)}%`;
     byId("battle-event").textContent = snapshot.event;
+    this.updateRoulette(
+      player.gold,
+      snapshot.rouletteCooldown,
+      snapshot.rouletteResult,
+      snapshot.phase,
+    );
     byId("left-name").textContent = side === "left" ? "ВАШ ЗАМОК" : "ЗАМОК СОПЕРНИКА";
     byId("right-name").textContent = side === "right" ? "ВАШ ЗАМОК" : "ЗАМОК СОПЕРНИКА";
     this.updateHealth(snapshot, "left");
@@ -113,6 +139,98 @@ export class UI {
     byId(`${side}-health`).style.transform = `scaleX(${Math.max(0, hp / maxHp)})`;
   }
 
+  private updateRoulette(
+    gold: number,
+    cooldown: number,
+    result: GameSnapshot["rouletteResult"],
+    phase: GameSnapshot["phase"],
+  ): void {
+    this.rouletteGold = gold;
+    this.rouletteCooldown = cooldown;
+    this.roulettePlaying = phase === "playing";
+    this.updateRouletteAvailability();
+    if (result && result.id > this.rouletteId) {
+      this.rouletteId = result.id;
+      this.renderRouletteStrip(result);
+    }
+  }
+
+  private updateRouletteAvailability(): void {
+    const stake = Number(byId<HTMLInputElement>("roulette-stake").value);
+    const canBet =
+      this.roulettePlaying &&
+      !this.rouletteAnimating &&
+      this.rouletteCooldown <= 0 &&
+      Number.isSafeInteger(stake) &&
+      stake >= 1 &&
+      stake <= 1_000_000 &&
+      stake <= Math.floor(this.rouletteGold);
+    for (const button of document.querySelectorAll<HTMLButtonElement>("[data-roulette]"))
+      button.disabled = !canBet;
+    byId<HTMLInputElement>("roulette-stake").disabled =
+      !this.roulettePlaying || this.rouletteCooldown > 0;
+  }
+
+  private renderRouletteStrip(result: NonNullable<GameSnapshot["rouletteResult"]> | null): void {
+    if (this.rouletteFrame !== null) cancelAnimationFrame(this.rouletteFrame);
+    if (this.rouletteTimer !== null) window.clearTimeout(this.rouletteTimer);
+    this.rouletteFrame = null;
+    this.rouletteTimer = null;
+    const track = byId("roulette-track");
+    const windowElement = track.parentElement;
+    if (!windowElement) return;
+
+    const winnerIndex = 31;
+    const numbers: number[] = Array.from(
+      { length: 39 },
+      () => ROULETTE_WHEEL[Math.floor(Math.random() * ROULETTE_WHEEL.length)] ?? 0,
+    );
+    if (result) numbers[winnerIndex] = result.number;
+    track.replaceChildren(
+      ...numbers.map((number) => {
+        const cell = document.createElement("span");
+        cell.className = `roulette-cell roulette-cell--${rouletteColor(number)}`;
+        cell.textContent = number.toString();
+        return cell;
+      }),
+    );
+    track.style.transition = "none";
+    track.style.transform = "translateX(0)";
+    if (!result) return;
+
+    const output = byId("roulette-result");
+    output.textContent = "Колесо крутится…";
+    this.rouletteAnimating = true;
+    this.updateRouletteAvailability();
+    void track.offsetWidth;
+    this.rouletteFrame = requestAnimationFrame(() => {
+      this.rouletteFrame = null;
+      const winner = track.children.item(winnerIndex);
+      if (!winner) return;
+      const windowRect = windowElement.getBoundingClientRect();
+      const winnerRect = winner.getBoundingClientRect();
+      const offset =
+        windowRect.width / 2 - (winnerRect.left - windowRect.left + winnerRect.width / 2);
+      track.style.transition = "transform 2600ms cubic-bezier(.08,.72,.08,1)";
+      track.style.transform = `translateX(${offset}px)`;
+      this.rouletteTimer = window.setTimeout(() => {
+        this.rouletteTimer = null;
+        const won = result.payout > 0;
+        const colorLabel =
+          result.number === 0
+            ? "зелёное"
+            : rouletteColor(result.number) === "red"
+              ? "красное"
+              : "чёрное";
+        output.textContent = won
+          ? `Выпало ${result.number} (${colorLabel}) — выигрыш ${result.payout} золота`
+          : `Выпало ${result.number} (${colorLabel}) — ставка ${result.stake} золота проиграла`;
+        this.rouletteAnimating = false;
+        this.updateRouletteAvailability();
+      }, 2650);
+    });
+  }
+
   private time(seconds: number): string {
     const whole = Math.ceil(seconds);
     return `${Math.floor(whole / 60)
@@ -124,6 +242,10 @@ export class UI {
     byId("menu").hidden = true;
     byId("result").hidden = true;
     this.resultShown = false;
+    this.rouletteId = 0;
+    this.rouletteAnimating = false;
+    byId("roulette-result").textContent = "Выберите сумму и цвет";
+    this.renderRouletteStrip(null);
     this.canvas.focus({ preventScroll: true });
   }
 
