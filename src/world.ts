@@ -15,6 +15,8 @@ export interface BodyMeta {
 
 export const bodyMeta = new Map<number, BodyMeta>();
 
+const COLLISION_CATEGORY = { castle: 0x0002, boundary: 0x0004 } as const;
+
 export function createPhysicsWorld(
   onCollision: (a: Matter.Body, b: Matter.Body) => void,
 ): Matter.Engine {
@@ -36,7 +38,26 @@ export function createPhysicsWorld(
       label: "ground",
     },
   );
-  Matter.Composite.add(engine.world, ground);
+  const boundaryOptions = {
+    isStatic: true,
+    label: "world-boundary",
+    collisionFilter: {
+      category: COLLISION_CATEGORY.boundary,
+      mask: COLLISION_CATEGORY.castle,
+    },
+  };
+  Matter.Composite.add(engine.world, [
+    ground,
+    Matter.Bodies.rectangle(-100, WORLD.height / 2, 200, WORLD.height * 3, boundaryOptions),
+    Matter.Bodies.rectangle(
+      WORLD.width + 100,
+      WORLD.height / 2,
+      200,
+      WORLD.height * 3,
+      boundaryOptions,
+    ),
+    Matter.Bodies.rectangle(WORLD.width / 2, -100, WORLD.width + 400, 200, boundaryOptions),
+  ]);
   Matter.Events.on(engine, "collisionStart", ({ pairs }) => {
     for (const pair of pairs) onCollision(pair.bodyA, pair.bodyB);
   });
@@ -62,6 +83,7 @@ function addBrick(
     restitution: 0.03,
     density: 0.004,
     sleepThreshold: 90,
+    collisionFilter: { category: COLLISION_CATEGORY.castle },
     label: `${side}-brick`,
   });
   addBody(engine, body, { width, height, hp: 115, maxHp: 115, kind: "brick", side });
@@ -86,6 +108,7 @@ export function buildCastle(engine: Matter.Engine, side: Side): void {
     friction: 0.9,
     density: 0.006,
     sleepThreshold: 120,
+    collisionFilter: { category: COLLISION_CATEGORY.castle },
     label: `${side}-core`,
   });
   addBody(engine, core, { width, height, hp: 720, maxHp: 720, kind: "core", side });
