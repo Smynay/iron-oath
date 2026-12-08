@@ -8,7 +8,11 @@ function randomFor(index: number): () => number {
 
 function startGame(index: number): Game {
   const game = new Game(randomFor(index));
-  game.start();
+  game.restart();
+  for (const side of ["left", "right"] as const) {
+    game.command(side, { type: "core", ziggurat: "small" });
+    game.command(side, { type: "ready" });
+  }
   return game;
 }
 

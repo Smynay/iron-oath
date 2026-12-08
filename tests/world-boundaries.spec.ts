@@ -1,7 +1,8 @@
 import { expect, test } from "@playwright/test";
 import Matter from "matter-js";
 import { WORLD } from "../src/config";
-import { buildCastle, createPhysicsWorld } from "../src/world";
+import { placeBlock } from "../src/construction";
+import { createPhysicsWorld } from "../src/world";
 
 test("castle blocks stay inside the visible world after strong impacts", () => {
   const velocities = [
@@ -12,10 +13,7 @@ test("castle blocks stay inside the visible world after strong impacts", () => {
 
   for (const velocity of velocities) {
     const engine = createPhysicsWorld(() => {});
-    buildCastle(engine, "left");
-    const block = Matter.Composite.allBodies(engine.world).find(
-      (body) => body.label === "left-brick",
-    );
+    const block = placeBlock(engine, "left", "stone", 5, 0);
     expect(block).toBeDefined();
     if (!block) continue;
 

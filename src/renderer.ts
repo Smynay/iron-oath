@@ -1,6 +1,9 @@
 import { WORLD } from "./config";
 import type { WeaponId } from "./config";
 import type { BodySnapshot, GameSnapshot, Side } from "./types";
+import { drawConstructionGrid, drawConstructionPreview } from "./construction-renderer";
+import type { ConstructionPreview } from "./construction-renderer";
+import { drawCore, traceZiggurat } from "./core-renderer";
 import { drawCannon, drawScenery } from "./scenery";
 import { predictProjectilePaths } from "./world";
 
@@ -26,6 +29,7 @@ export class Renderer {
   private texts: FloatText[] = [];
   private trails = new Map<number, { x: number; y: number }[]>();
   private lastTime = performance.now();
+  private buildPreview: ConstructionPreview | null = null;
 
   constructor(private readonly canvas: HTMLCanvasElement) {}
 
@@ -39,7 +43,7 @@ export class Renderer {
     const now = performance.now();
     const delta = Math.min(0.05, (now - this.lastTime) / 1000);
     this.lastTime = now;
-    this.trackChanges(snapshot.bodies);
+    this.trackChanges(snapshot.bodies, snapshot.phase !== "building");
     this.resize();
     const ctx = this.canvas.getContext("2d");
     if (!ctx) return;
@@ -51,14 +55,20 @@ export class Renderer {
     ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
     ctx.setTransform(scale, 0, 0, scale, offsetX, offsetY);
     drawScenery(ctx);
+    if (snapshot.phase === "building") drawConstructionGrid(ctx, localSide);
     this.drawFlags(ctx);
     drawCannon(ctx, "left", localSide === "left" ? angle : 45);
     drawCannon(ctx, "right", localSide === "right" ? angle : 45);
     for (const body of snapshot.bodies) this.drawBody(ctx, body);
+    if (snapshot.phase === "building") drawConstructionPreview(ctx, localSide, this.buildPreview);
     this.drawTrails(ctx, snapshot.bodies);
     if (snapshot.phase === "playing") this.drawAim(ctx, localSide, weapon, angle, power);
     this.updateAndDrawEffects(ctx, delta);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
+  }
+
+  setBuildPreview(preview: ConstructionPreview | null): void {
+    this.buildPreview = preview;
   }
 
   reset(): void {
@@ -66,6 +76,7 @@ export class Renderer {
     this.particles = [];
     this.texts = [];
     this.trails.clear();
+    this.buildPreview = null;
     this.lastTime = performance.now();
   }
 
@@ -89,11 +100,11 @@ export class Renderer {
     }
   }
 
-  private trackChanges(bodies: BodySnapshot[]): void {
+  private trackChanges(bodies: BodySnapshot[], effects: boolean): void {
     const current = new Map(bodies.map((body) => [body.id, body]));
     for (const [id, old] of this.previous) {
       if (current.has(id)) continue;
-      if (old.kind !== "projectile" && old.kind !== "ram") {
+      if (effects && old.kind !== "projectile" && old.kind !== "ram") {
         for (let i = 0; i < 12; i += 1) {
           this.particles.push({
             x: old.x,
@@ -136,35 +147,27 @@ export class Renderer {
       ctx.fill();
     } else {
       const health = body.hp / body.maxHp;
-      ctx.fillStyle = body.side === "left" ? "#78858a" : "#8c7b70";
-      ctx.fillRect(-body.width / 2, -body.height / 2, body.width, body.height);
+      ctx.fillStyle =
+        body.block === "wood"
+          ? "#9a6b42"
+          : body.block === "iron"
+            ? "#59656c"
+            : body.side === "left"
+              ? "#78858a"
+              : "#8c7b70";
+      ctx.beginPath();
+      if (body.kind === "core") traceZiggurat(ctx, body);
+      else ctx.rect(-body.width / 2, -body.height / 2, body.width, body.height);
+      ctx.fill();
       ctx.fillStyle = `rgba(20,20,19,${0.12 + (1 - health) * 0.55})`;
-      ctx.fillRect(-body.width / 2, -body.height / 2, body.width, body.height);
+      ctx.fill();
       ctx.strokeStyle = "rgba(242,236,220,.24)";
       ctx.lineWidth = 1.5;
-      ctx.strokeRect(-body.width / 2 + 1, -body.height / 2 + 1, body.width - 2, body.height - 2);
-      if (body.kind === "core") this.drawCore(ctx, body);
+      ctx.stroke();
+      if (body.kind === "core") drawCore(ctx, body);
       if (health < 0.72) this.drawCrack(ctx, body.width, body.height);
     }
     ctx.restore();
-  }
-
-  private drawCore(ctx: CanvasRenderingContext2D, body: BodySnapshot): void {
-    ctx.fillStyle = "#24251f";
-    ctx.fillRect(-13, 12, 26, 47);
-    ctx.beginPath();
-    ctx.arc(0, 12, 13, Math.PI, 0);
-    ctx.fill();
-    ctx.fillStyle = body.side === "left" ? "#9fc6d7" : "#e49a87";
-    ctx.fillRect(-body.width / 2 + 10, -body.height / 2 + 18, 10, 16);
-    ctx.fillRect(body.width / 2 - 20, -body.height / 2 + 18, 10, 16);
-    ctx.strokeStyle = "#d7c699";
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(-15, -22);
-    ctx.lineTo(0, -8);
-    ctx.lineTo(15, -22);
-    ctx.stroke();
   }
 
   private drawCrack(ctx: CanvasRenderingContext2D, width: number, height: number): void {

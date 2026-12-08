@@ -6,8 +6,9 @@ import { SnapshotInterpolation } from "./snapshot-interpolation";
 import { Renderer } from "./renderer";
 import { UI } from "./ui";
 import type { UiAction } from "./ui";
-import { WEAPON_IDS, WORLD } from "./config";
 import type { WeaponId } from "./config";
+import { ConstructionControls } from "./construction-controls";
+import { aimFromPointer, handleBattleKey, pointerToWorld } from "./battle-controls";
 import type { GameCommand, GameSnapshot, Side } from "./types";
 import type { RouletteColor } from "./roulette";
 
@@ -29,11 +30,12 @@ const peer = new PeerConnection({
     training = false;
     snapshotInterpolation.clear();
     if (authority) {
-      game.restart();
+      game.restart(false);
       snapshot = game.snapshot();
       peer.sendSnapshot(snapshot);
     }
     renderer.reset();
+    constructionControls.refresh(snapshot.phase === "building");
     ui.showGame();
   },
   onSnapshot: (next) => {
@@ -43,8 +45,15 @@ const peer = new PeerConnection({
   onCommand: (command) => {
     if (authority) game.command("right", command);
   },
-  onStatus: (status) =>
-    ui.networkStatus(status, status.includes("failed") || status.includes("Ошибка")),
+  onStatus: (status) => {
+    const failed = status.includes("failed") || status.includes("Ошибка");
+    ui.networkStatus(status, failed);
+    if (
+      (snapshot.phase === "building" || snapshot.phase === "playing") &&
+      (status === "Соперник отключился" || /Соединение: (disconnected|failed|closed)/.test(status))
+    )
+      ui.showDisconnect("P2P-соединение закрыто.");
+  },
 });
 
 const ui = new UI(root, {
@@ -54,8 +63,17 @@ const ui = new UI(root, {
   },
   roulette: (color: RouletteColor, stake: number) => issue({ type: "roulette", color, stake }),
   upgrade: (upgrade) => issue({ type: "upgrade", upgrade }),
+  block: (block) => constructionControls.select(block),
+  ziggurat: (ziggurat) => issue({ type: "core", ziggurat }),
 });
 const renderer = new Renderer(ui.canvas);
+const constructionControls = new ConstructionControls({
+  issue,
+  snapshot: () => snapshot,
+  side: () => localSide,
+  toolChanged: (tool) => ui.setBuildTool(tool),
+  previewChanged: (preview) => renderer.setBuildPreview(preview),
+});
 const peerFlow = new PeerFlow(peer, ui);
 
 function issue(command: GameCommand): void {
@@ -75,9 +93,10 @@ function startTraining(): void {
   authority = true;
   training = true;
   localSide = "left";
-  game.restart();
+  game.restart(true);
   snapshot = game.snapshot();
   renderer.reset();
+  constructionControls.refresh(true);
   ui.showGame();
 }
 
@@ -88,6 +107,7 @@ function returnToMenu(): void {
   localSide = "left";
   game = new Game();
   snapshot = game.snapshot();
+  constructionControls.refresh(false);
   ui.showMenu();
 }
 
@@ -111,46 +131,27 @@ function handleAction(action: UiAction): void {
     case "click":
       issue({ type: "click" });
       break;
-    case "host":
-      peer.close();
-      authority = true;
-      localSide = "left";
-      ui.showPeer("host");
+    case "ready":
+      issue({ type: "ready" });
       break;
-    case "join":
-      peer.close();
-      authority = false;
-      localSide = "right";
-      ui.showPeer("join");
-      break;
-    case "create-offer":
-      void peerFlow.createOffer();
-      break;
-    case "accept-offer":
-      void peerFlow.acceptOffer();
-      break;
-    case "accept-answer":
-      void peerFlow.acceptAnswer();
-      break;
-    case "copy-offer":
-      void peerFlow.copy("offer-output");
-      break;
-    case "copy-answer":
-      void peerFlow.copy("answer-output");
-      break;
-    case "cancel-peer":
-      peer.close();
-      ui.showMenu();
+    case "erase":
+      constructionControls.select("erase");
       break;
     case "restart":
       issue({ type: "restart" });
       snapshotInterpolation.clear();
       renderer.reset();
+      constructionControls.refresh(true);
       ui.showGame();
       break;
     case "menu":
       returnToMenu();
       break;
+    default:
+      peerFlow.handleAction(action, (side, isAuthority) => {
+        localSide = side;
+        authority = isAuthority;
+      });
   }
 }
 
@@ -170,72 +171,66 @@ window.addEventListener("keydown", (event) => {
     ui.showHelp(false);
     return;
   }
-  if (event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLInputElement)
-    return;
   if (
-    snapshot.phase !== "playing" ||
-    !document.getElementById("menu")?.hidden ||
-    !document.getElementById("help")?.hidden ||
-    !document.getElementById("result")?.hidden
+    event.target instanceof HTMLTextAreaElement ||
+    event.target instanceof HTMLInputElement ||
+    event.target instanceof HTMLButtonElement
   )
     return;
-  const weapon = WEAPON_IDS[Number(key) - 1];
-  if (weapon) {
-    selected = weapon;
+  if (
+    !document.getElementById("menu")?.hidden ||
+    !document.getElementById("help")?.hidden ||
+    !document.getElementById("result")?.hidden ||
+    !document.getElementById("disconnect")?.hidden
+  )
+    return;
+  if (snapshot.phase === "building") {
+    constructionControls.handleKey(event);
     return;
   }
-  switch (key) {
-    case " ":
-    case "Space":
-      event.preventDefault();
-      if (!event.repeat) issue({ type: "click" });
-      break;
-    case "Enter":
-      event.preventDefault();
-      if (!event.repeat) issue({ type: "fire", weapon: selected, angle, power });
-      break;
-    case "ArrowUp":
-      event.preventDefault();
-      angle = Math.min(80, angle + 1);
-      break;
-    case "ArrowDown":
-      event.preventDefault();
-      angle = Math.max(15, angle - 1);
-      break;
-    case "ArrowLeft":
-      event.preventDefault();
-      power = Math.max(30, power - 2);
-      break;
-    case "ArrowRight":
-      event.preventDefault();
-      power = Math.min(100, power + 2);
-      break;
-  }
+  if (snapshot.phase !== "playing") return;
+  handleBattleKey(event, {
+    weapon: selected,
+    angle,
+    power,
+    setWeapon: (weapon) => {
+      selected = weapon;
+    },
+    setAngle: (value) => {
+      angle = value;
+    },
+    setPower: (value) => {
+      power = value;
+    },
+    issue,
+  });
 });
 
 function updateAim(event: PointerEvent): void {
-  const rect = ui.canvas.getBoundingClientRect();
-  const scale = Math.min(ui.canvas.width / WORLD.width, ui.canvas.height / WORLD.height);
-  const offsetX = (ui.canvas.width - WORLD.width * scale) / 2;
-  const offsetY = (ui.canvas.height - WORLD.height * scale) / 2;
-  const x = (((event.clientX - rect.left) * ui.canvas.width) / rect.width - offsetX) / scale;
-  const y = (((event.clientY - rect.top) * ui.canvas.height) / rect.height - offsetY) / scale;
-  const cannonX = localSide === "left" ? 432 : WORLD.width - 432;
-  const cannonY = WORLD.ground - 66;
-  const forward = localSide === "left" ? x - cannonX : cannonX - x;
-  angle = Math.max(
-    15,
-    Math.min(80, (Math.atan2(cannonY - y, Math.max(20, forward)) * 180) / Math.PI),
-  );
-  power = Math.max(30, Math.min(100, Math.hypot(forward, cannonY - y) / 9));
+  const aim = aimFromPointer(ui.canvas, localSide, event);
+  angle = aim.angle;
+  power = aim.power;
 }
 
-ui.canvas.addEventListener("pointermove", updateAim);
+ui.canvas.addEventListener("pointermove", (event) => {
+  if (snapshot.phase === "building") constructionControls.move(pointerToWorld(ui.canvas, event));
+  else updateAim(event);
+});
 ui.canvas.addEventListener("pointerdown", (event) => {
+  if (event.button !== 0) return;
+  ui.canvas.focus({ preventScroll: true });
+  if (snapshot.phase === "building") {
+    constructionControls.place(pointerToWorld(ui.canvas, event));
+    return;
+  }
   if (snapshot.phase !== "playing") return;
   updateAim(event);
-  ui.canvas.focus({ preventScroll: true });
   issue({ type: "fire", weapon: selected, angle, power });
+});
+ui.canvas.addEventListener("contextmenu", (event) => {
+  if (snapshot.phase !== "building") return;
+  event.preventDefault();
+  constructionControls.erase(pointerToWorld(ui.canvas, event));
 });
 
 let previous = performance.now();

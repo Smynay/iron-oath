@@ -1,5 +1,37 @@
 export const WORLD = { width: 1600, height: 760, ground: 654, roundSeconds: 600 } as const;
 
+export const CONSTRUCTION = {
+  budget: 600,
+  x: 60,
+  width: 440,
+  columns: 11,
+  rows: 9,
+  cellWidth: 40,
+  cellHeight: 32,
+} as const;
+
+export const BLOCK_IDS = ["wood", "stone", "iron"] as const;
+export type BlockId = (typeof BLOCK_IDS)[number];
+export const BLOCKS = {
+  wood: { name: "Дерево", hp: 80, cost: 16, density: 0.002, icon: "ph-tree" },
+  stone: { name: "Камень", hp: 160, cost: 40, density: 0.004, icon: "ph-wall" },
+  iron: { name: "Железо", hp: 280, cost: 84, density: 0.007, icon: "ph-shield" },
+} as const satisfies Record<
+  BlockId,
+  { name: string; hp: number; cost: number; density: number; icon: string }
+>;
+
+export const ZIGGURAT_IDS = ["small", "medium", "large"] as const;
+export type ZigguratId = (typeof ZIGGURAT_IDS)[number];
+export const ZIGGURATS = {
+  small: { name: "Малый", hp: 360, cost: 90, width: 72, height: 96 },
+  medium: { name: "Средний", hp: 600, cost: 180, width: 104, height: 136 },
+  large: { name: "Большой", hp: 900, cost: 300, width: 136, height: 176 },
+} as const satisfies Record<
+  ZigguratId,
+  { name: string; hp: number; cost: number; width: number; height: number }
+>;
+
 export const WEAPONS = {
   stone: {
     name: "Камнемёт",

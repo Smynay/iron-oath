@@ -1,11 +1,12 @@
+// allow: SIZE_OK — authoritative game state machine
 import Matter from "matter-js";
-import { UPGRADES, WEAPONS, WORLD, upgradeCost } from "./config";
+import { CONSTRUCTION, UPGRADES, WEAPONS, WORLD, upgradeCost } from "./config";
 import type { UpgradeId, WeaponId } from "./config";
 import type { GameCommand, GameSnapshot, Phase, PlayerState, Side } from "./types";
 import { ROULETTE_WHEEL, rouletteColor, rouletteColorName } from "./roulette";
+import { applyConstructionCommand, buildTrainingFortress } from "./construction";
 import {
   bodyMeta,
-  buildCastle,
   createPhysicsWorld,
   getCore,
   getSnapshotBodies,
@@ -17,6 +18,8 @@ import {
 function freshPlayer(): PlayerState {
   return {
     gold: 90,
+    buildGold: CONSTRUCTION.budget,
+    ready: false,
     damageLevel: 0,
     economyLevel: 0,
     armorLevel: 0,
@@ -40,24 +43,22 @@ export class Game {
   private destroyed = new Set<number>();
   private aiClock = 0;
   private aiShotClock = 2;
+  private trainingMode = false;
 
   constructor(private readonly random: () => number = Math.random) {
     this.engine = this.createWorld();
   }
 
   private createWorld(): Matter.Engine {
-    const engine = createPhysicsWorld((a, b) => this.collide(a, b));
-    buildCastle(engine, "left");
-    buildCastle(engine, "right");
-    return engine;
+    return createPhysicsWorld((a, b) => this.collide(a, b));
   }
 
-  start(): void {
+  private startRound(): void {
     this.phase = "playing";
     this.event = "Осада началась. Разрушьте вражеское ядро!";
   }
 
-  restart(): void {
+  restart(training = this.trainingMode): void {
     this.players = { left: freshPlayer(), right: freshPlayer() };
     this.remaining = WORLD.roundSeconds;
     this.winner = null;
@@ -66,9 +67,13 @@ export class Game {
     this.rouletteCooldown = 0;
     this.rouletteResult = null;
     this.rouletteSequence = 0;
+    this.trainingMode = training;
     this.destroyed.clear();
     this.engine = this.createWorld();
-    this.start();
+    this.phase = "building";
+    this.event = "Выберите зиккурат и постройте крепость";
+    if (training)
+      buildTrainingFortress({ engine: this.engine, players: this.players, side: "right" });
   }
 
   private collide(a: Matter.Body, b: Matter.Body): void {
@@ -123,6 +128,25 @@ export class Game {
       this.restart();
       return true;
     }
+    if (this.phase === "building") {
+      switch (command.type) {
+        case "place":
+        case "remove":
+        case "core":
+        case "ready": {
+          const result = applyConstructionCommand(
+            { engine: this.engine, players: this.players, side },
+            command,
+          );
+          this.event = result.event;
+          if (result.accepted && this.players.left.ready && this.players.right.ready)
+            this.startRound();
+          return result.accepted;
+        }
+        default:
+          return false;
+      }
+    }
     if (this.phase !== "playing") return false;
     const player = this.players[side];
     switch (command.type) {
@@ -139,6 +163,11 @@ export class Game {
         return this.roulette(side, command.color, command.stake);
       case "fire":
         return this.fire(side, command.weapon, command.angle, command.power);
+      case "place":
+      case "remove":
+      case "core":
+      case "ready":
+        return false;
     }
   }
 

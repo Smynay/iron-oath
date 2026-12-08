@@ -1,6 +1,6 @@
 import Matter from "matter-js";
 import { WEAPONS, WORLD } from "./config";
-import type { WeaponId } from "./config";
+import type { BlockId, WeaponId, ZigguratId } from "./config";
 import type { BodyKind, BodySnapshot, Side } from "./types";
 
 export interface BodyMeta {
@@ -11,11 +11,14 @@ export interface BodyMeta {
   kind: BodyKind;
   side: Side;
   weapon?: WeaponId;
+  block?: BlockId;
+  ziggurat?: ZigguratId;
 }
 
 export const bodyMeta = new Map<number, BodyMeta>();
 
-const COLLISION_CATEGORY = { castle: 0x0002, boundary: 0x0004 } as const;
+export const CASTLE_COLLISION_CATEGORY = 0x0002;
+const BOUNDARY_COLLISION_CATEGORY = 0x0004;
 
 export function createPhysicsWorld(
   onCollision: (a: Matter.Body, b: Matter.Body) => void,
@@ -42,8 +45,8 @@ export function createPhysicsWorld(
     isStatic: true,
     label: "world-boundary",
     collisionFilter: {
-      category: COLLISION_CATEGORY.boundary,
-      mask: COLLISION_CATEGORY.castle,
+      category: BOUNDARY_COLLISION_CATEGORY,
+      mask: CASTLE_COLLISION_CATEGORY,
     },
   };
   Matter.Composite.add(engine.world, [
@@ -67,51 +70,6 @@ export function createPhysicsWorld(
 function addBody(engine: Matter.Engine, body: Matter.Body, meta: BodyMeta): void {
   bodyMeta.set(body.id, meta);
   Matter.Composite.add(engine.world, body);
-}
-
-function addBrick(
-  engine: Matter.Engine,
-  x: number,
-  y: number,
-  side: Side,
-  width = 44,
-  height = 32,
-): void {
-  const body = Matter.Bodies.rectangle(x, y, width, height, {
-    friction: 0.82,
-    frictionStatic: 1,
-    restitution: 0.03,
-    density: 0.004,
-    sleepThreshold: 90,
-    collisionFilter: { category: COLLISION_CATEGORY.castle },
-    label: `${side}-brick`,
-  });
-  addBody(engine, body, { width, height, hp: 115, maxHp: 115, kind: "brick", side });
-}
-
-export function buildCastle(engine: Matter.Engine, side: Side): void {
-  const center = side === "left" ? 270 : WORLD.width - 270;
-  for (const offset of [-100, -66, -32, 32, 66, 100]) {
-    const tower = Math.abs(offset) === 100;
-    const rows = tower ? 5 : 3;
-    for (let row = 0; row < rows; row += 1) {
-      addBrick(engine, center + offset, WORLD.ground - 16 - row * 32, side, 32, 30);
-    }
-    if (tower) {
-      addBrick(engine, center + offset - 13, WORLD.ground - 174, side, 20, 22);
-      addBrick(engine, center + offset + 13, WORLD.ground - 174, side, 20, 22);
-    }
-  }
-  const width = 70;
-  const height = 118;
-  const core = Matter.Bodies.rectangle(center, WORLD.ground - height / 2, width, height, {
-    friction: 0.9,
-    density: 0.006,
-    sleepThreshold: 120,
-    collisionFilter: { category: COLLISION_CATEGORY.castle },
-    label: `${side}-core`,
-  });
-  addBody(engine, core, { width, height, hp: 720, maxHp: 720, kind: "core", side });
 }
 
 function createProjectile(
@@ -223,6 +181,8 @@ export function getSnapshotBodies(engine: Matter.Engine): BodySnapshot[] {
       side: meta.side,
     };
     if (meta.weapon) snapshot.weapon = meta.weapon;
+    if (meta.block) snapshot.block = meta.block;
+    if (meta.ziggurat) snapshot.ziggurat = meta.ziggurat;
     snapshots.push(snapshot);
   }
   return snapshots;

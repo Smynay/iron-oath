@@ -28,6 +28,7 @@
   --paper: #24251f;
   --muted: #5e5d55;
   --line: #b8b3a7;
+  --gold: #7a4c0c;
 }
 
 * { box-sizing: border-box; }
@@ -44,11 +45,11 @@ textarea { caret-color: var(--accent); scrollbar-color: var(--line) var(--surfac
 [hidden] { display: none !important; }
 kbd { font: 600 10px ui-monospace, monospace; letter-spacing: .04em; }
 
-.app { min-height: 100dvh; height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; background: var(--ink); overflow: auto; }
-.topbar { min-height: 86px; display: grid; grid-template-columns: minmax(150px, .8fr) minmax(190px, 1.2fr) 150px minmax(190px, 1.2fr) minmax(150px, .8fr); gap: 20px; align-items: center; padding: 12px 24px; background: var(--surface); border-bottom: 1px solid var(--line); }
+.app { min-height: 100dvh; display: grid; grid-template-rows: auto auto auto; background: var(--ink); overflow: auto; }
+.topbar { height: 86px; display: grid; grid-template-columns: minmax(150px, .8fr) minmax(190px, 1.2fr) 150px minmax(190px, 1.2fr) minmax(150px, .8fr); gap: 20px; align-items: center; padding: 12px 24px; background: var(--surface); border-bottom: 1px solid var(--line); }
 .brand { display: flex; align-items: center; gap: 12px; font: 700 12px Georgia, serif; letter-spacing: .1em; white-space: nowrap; }
 .brand i { color: var(--accent); font-size: 30px; }
-.status-line { display: flex; justify-content: space-between; gap: 12px; font-size: 10px; letter-spacing: .08em; color: var(--muted); }
+.status-line { display: flex; justify-content: space-between; gap: 12px; font-size: 11px; letter-spacing: .08em; color: var(--muted); }
 .castle-status, .status-line { min-width: 0; }
 .status-line > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .status-line strong { color: var(--paper); font: 600 11px ui-monospace, monospace; font-variant-numeric: tabular-nums; letter-spacing: 0; }
@@ -58,25 +59,47 @@ kbd { font: 600 10px ui-monospace, monospace; letter-spacing: .04em; }
 .health-fill--left { background: var(--ally); }
 .health-fill--right { background: var(--enemy); transform-origin: right; }
 .round-clock { text-align: center; }
-.round-clock span { display: block; font-size: 9px; letter-spacing: .12em; color: var(--muted); }
+.round-clock span { display: block; font-size: 11px; letter-spacing: .12em; color: var(--muted); }
 .round-clock strong { display: block; margin-top: 2px; font: 500 32px Georgia, serif; font-variant-numeric: tabular-nums; }
 .top-actions { display: flex; justify-content: flex-end; gap: 4px; }
 .icon-button { width: 44px; height: 44px; display: inline-grid; place-items: center; padding: 0; border: 1px solid transparent; border-radius: 4px; background: transparent; font-size: 20px; }
 .icon-button:hover { background: var(--surface-raised); border-color: var(--line); }
 
-.battle-shell { position: relative; min-height: 250px; overflow: hidden; background: #172a32; }
+.battle-shell { position: relative; height: 60dvh; min-height: 340px; max-height: 660px; overflow: hidden; background: #172a32; }
 #battle { width: 100%; height: 100%; display: block; cursor: crosshair; }
 .aim-readout { position: absolute; top: 16px; left: 20px; display: flex; gap: 8px; pointer-events: none; }
 .aim-readout span { display: flex; align-items: center; gap: 6px; padding: 7px 10px; background: rgba(20,20,19,.82); border: 1px solid rgba(242,236,220,.18); border-radius: 4px; font-size: 12px; color: #f2ecdc; }
 .aim-readout i { color: #d97757; }
 .aim-readout b { min-width: 32px; font-variant-numeric: tabular-nums; }
 .battle-event { position: absolute; left: 50%; top: 16px; transform: translateX(-50%); max-width: 50%; padding: 8px 14px; border-radius: 4px; background: rgba(20,20,19,.82); color: #f2ecdc; font-size: 12px; text-align: center; pointer-events: none; }
-.field-help { position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%); display: flex; gap: 16px; color: rgba(242,236,220,.8); font: 600 10px ui-monospace, monospace; text-shadow: 0 1px 3px #141413; pointer-events: none; white-space: nowrap; }
+.field-help { position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%); display: flex; gap: 16px; color: rgba(242,236,220,.8); font: 600 12px ui-monospace, monospace; text-shadow: 0 1px 3px #141413; pointer-events: none; white-space: nowrap; }
 
 .command-deck { display: grid; grid-template-columns: minmax(420px, 1.8fr) minmax(240px, .8fr) minmax(310px, 1fr); gap: 20px; padding: 16px 20px 18px; background: var(--surface); border-top: 1px solid var(--line); }
+.build-deck { display: grid; grid-template-columns: minmax(220px, .7fr) minmax(360px, 1.2fr) minmax(360px, 1.2fr); gap: 20px; padding: 16px 20px 18px; background: var(--surface); border-top: 1px solid var(--line); }
+.build-summary { display: flex; flex-direction: column; }
+.build-budget { display: flex; align-items: baseline; gap: 8px; margin: 4px 0 8px; color: var(--muted); }
+.build-budget strong { color: var(--gold); font: 500 34px Georgia, serif; font-variant-numeric: tabular-nums; }
+.build-budget small { font-size: 11px; }
+#build-status { margin: 0 0 12px; color: var(--muted); font-size: 14px; line-height: 1.5; }
+.ready-button { width: 100%; margin-top: auto; }
+.build-catalog { min-width: 0; }
+.ziggurat-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.block-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.build-option { position: relative; min-width: 0; min-height: 66px; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 10px; text-align: left; background: var(--surface-raised); border: 1px solid var(--line); border-radius: 4px; }
+.build-option:hover { background: color-mix(in srgb, var(--surface-raised) 80%, var(--accent)); }
+.build-option.selected { background: color-mix(in srgb, var(--surface-raised) 70%, var(--accent)); }
+.build-option.selected::after { content: "✓"; position: absolute; right: 5px; top: 1px; font-size: 11px; color: var(--paper); }
+.build-option > span { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.build-option strong { font-size: 12px; }
+.build-option small { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.build-option.selected small, .build-option.selected .weapon-key { color: var(--paper); }
+.build-option > i { flex: 0 0 auto; color: var(--accent); font-size: 22px; }
+.build-option > b { font: 600 11px ui-monospace, monospace; white-space: nowrap; }
+.build-price { display: flex; align-items: center; gap: 3px; color: var(--gold); font: 600 11px ui-monospace, monospace; white-space: nowrap; }
+.erase-option { justify-content: flex-start; }
 .section-heading { min-height: 24px; margin-bottom: 10px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .section-heading h2 { margin: 0; font: 500 16px Georgia, serif; }
-.section-heading > span { font-size: 9px; color: var(--muted); letter-spacing: .08em; }
+.section-heading > span { font-size: 11px; color: var(--muted); letter-spacing: .08em; }
 .section-heading > i { color: var(--muted); font-size: 18px; }
 .weapon-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .weapon-card { position: relative; min-width: 0; min-height: 66px; display: grid; grid-template-columns: 24px 1fr auto; align-items: center; gap: 8px; padding: 9px 10px; text-align: left; background: var(--surface-raised); border: 1px solid var(--line); border-radius: 4px; overflow: hidden; transition: background 120ms ease-out, transform 120ms ease-out; }
@@ -92,8 +115,9 @@ kbd { font: 600 10px ui-monospace, monospace; letter-spacing: .04em; }
 .weapon-lock { color: var(--muted); }
 .cooldown-track { position: absolute; bottom: 0; left: 0; right: 0; height: 3px; background: rgba(0,0,0,.16); }
 .cooldown-track > span { display: block; height: 100%; background: var(--accent); transform-origin: left; }
-.fire-button { width: 100%; min-height: 44px; margin-top: 8px; display: flex; align-items: center; justify-content: center; gap: 10px; border: 1px solid var(--accent); border-radius: 4px; background: var(--accent); color: #141413; font-weight: 800; letter-spacing: .08em; }
-.fire-button:hover, .primary-button:hover { background: color-mix(in srgb, var(--accent) 84%, white); }
+.fire-button { width: 100%; min-height: 44px; margin-top: 8px; display: flex; align-items: center; justify-content: center; gap: 10px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface-raised); color: var(--paper); font-weight: 800; letter-spacing: .08em; }
+.fire-button:hover { background: color-mix(in srgb, var(--surface-raised) 85%, var(--accent)); }
+.primary-button:hover { background: color-mix(in srgb, var(--accent) 84%, white); }
 .fire-button kbd { position: absolute; right: 28px; opacity: .7; }
 
 .forge-panel { padding: 0 4px; }
@@ -102,6 +126,7 @@ kbd { font: 600 10px ui-monospace, monospace; letter-spacing: .04em; }
 .gold-count strong { color: var(--gold); font: 500 34px Georgia, serif; font-variant-numeric: tabular-nums; }
 .gold-count span { margin-left: auto; color: var(--muted); font-size: 10px; }
 .forge-button { width: 100%; min-height: 70px; display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto auto; align-items: center; padding: 10px 14px; text-align: left; background: var(--accent); color: #141413; border: 0; border-radius: 4px; }
+.forge-button:hover { background: color-mix(in srgb, var(--accent) 84%, white); }
 .forge-button > span { font-size: 12px; font-weight: 800; letter-spacing: .04em; }
 .forge-button > strong { grid-row: 1 / 3; grid-column: 2; font: 500 28px Georgia, serif; }
 .forge-button > kbd { opacity: .65; }
@@ -209,6 +234,11 @@ kbd { font: 600 10px ui-monospace, monospace; letter-spacing: .04em; }
   .topbar { grid-template-columns: 92px minmax(0, 1fr) 110px minmax(0, 1fr) 92px; gap: 12px; padding-inline: 14px; }
   .brand span { display: none; }
   .command-deck { grid-template-columns: 1.5fr .8fr; }
+  .build-deck { grid-template-columns: 1fr 1fr; }
+  .build-summary { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr auto; column-gap: 20px; align-items: center; }
+  .build-summary .section-heading, .build-summary #build-status { grid-column: 1; }
+  .build-budget { grid-column: 2; grid-row: 1 / 3; }
+  .ready-button { grid-column: 1 / -1; }
   .upgrades-panel { grid-column: 1 / -1; }
   .upgrade-list { grid-template-columns: repeat(3, 1fr); }
   .roulette-panel { grid-template-columns: minmax(150px, .7fr) minmax(200px, 1fr); }
@@ -219,19 +249,27 @@ kbd { font: 600 10px ui-monospace, monospace; letter-spacing: .04em; }
 
 @media (max-width: 700px) {
   .topbar { grid-template-columns: 1fr 72px 1fr; gap: 8px; padding: 10px; }
-  .brand { display: none; }
+  .brand { position: absolute; z-index: 2; left: 10px; top: 96px; display: flex; padding: 6px 8px; background: rgba(20,20,19,.75); color: #f2ecdc; font-size: 11px; }
+  .brand span { display: inline; }
+  .brand i { font-size: 20px; }
   .top-actions { position: absolute; z-index: 2; right: 6px; top: 86px; }
   .top-actions .icon-button { background: rgba(20,20,19,.75); color: #f2ecdc; }
   .round-clock strong { font-size: 26px; }
-  .status-line { font-size: 8px; }
-  .status-line strong { font-size: 9px; }
+  .status-line { font-size: 11px; }
+  .status-line strong { font-size: 11px; }
   .castle-status--right .status-line { flex-direction: column-reverse; align-items: flex-end; gap: 2px; }
   .castle-status--left .status-line { flex-direction: column; gap: 2px; }
   .battle-shell { min-height: 330px; height: 45dvh; }
-  .battle-event { top: auto; bottom: 42px; max-width: 90%; width: max-content; font-size: 11px; }
-  .aim-readout { top: 10px; left: 10px; }
-  .field-help { gap: 8px; font-size: 8px; }
+  .battle-event { top: auto; bottom: 42px; max-width: 90%; width: max-content; font-size: 12px; }
+  .aim-readout { top: 64px; left: 10px; }
+  .field-help { gap: 8px; font-size: 12px; white-space: normal; width: 100%; justify-content: center; }
   .command-deck { grid-template-columns: 1fr; padding: 14px; gap: 22px; }
+  .build-deck { grid-template-columns: 1fr; padding: 14px; gap: 22px; }
+  .build-summary { grid-column: auto; display: flex; }
+  .build-summary .section-heading, .build-summary #build-status, .build-budget, .ready-button { grid-column: auto; grid-row: auto; }
+  .ziggurat-grid { grid-template-columns: 1fr; }
+  .build-option strong { font-size: 16px; }
+  .build-option small { font-size: 14px; white-space: normal; }
   .upgrades-panel { grid-column: auto; }
   .upgrade-list { grid-template-columns: 1fr; }
   .roulette-panel { grid-column: auto; grid-template-columns: 1fr; gap: 12px; }
