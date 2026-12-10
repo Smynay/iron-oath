@@ -1,0 +1,199 @@
+import Matter from "matter-js";
+import { BLOCKS, CONSTRUCTION, WORLD, ZIGGURATS } from "./config";
+import type { BlockId, ZigguratId } from "./config";
+import type { GameCommand, PlayerState, Side } from "./types";
+import { bodyMeta, CASTLE_COLLISION_CATEGORY, getCore, removeBody } from "./world";
+
+type ConstructionCommand = Extract<GameCommand, { type: "place" | "remove" | "core" | "ready" }>;
+interface ConstructionContext {
+  engine: Matter.Engine;
+  players: Record<Side, PlayerState>;
+  side: Side;
+}
+interface ConstructionResult {
+  accepted: boolean;
+  event: string;
+}
+
+export function constructionPosition(
+  side: Side,
+  column: number,
+  row: number,
+): { x: number; y: number } {
+  const localX = CONSTRUCTION.x + column * CONSTRUCTION.cellWidth + CONSTRUCTION.cellWidth / 2;
+  return {
+    x: side === "left" ? localX : WORLD.width - localX,
+    y: WORLD.ground - row * CONSTRUCTION.cellHeight - CONSTRUCTION.cellHeight / 2,
+  };
+}
+
+function overlaps(
+  engine: Matter.Engine,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  ignoredId?: number,
+): boolean {
+  return Matter.Composite.allBodies(engine.world).some((body) => {
+    const meta = bodyMeta.get(body.id);
+    if (body.id === ignoredId || !meta) return false;
+    return (
+      Math.abs(body.position.x - x) * 2 < meta.width + width &&
+      Math.abs(body.position.y - y) * 2 < meta.height + height
+    );
+  });
+}
+
+export function placeBlock(
+  engine: Matter.Engine,
+  side: Side,
+  id: BlockId,
+  column: number,
+  row: number,
+): Matter.Body | undefined {
+  if (
+    !Number.isInteger(column) ||
+    !Number.isInteger(row) ||
+    column < 0 ||
+    column >= CONSTRUCTION.columns ||
+    row < 0 ||
+    row >= CONSTRUCTION.rows
+  )
+    return undefined;
+  const { x, y } = constructionPosition(side, column, row);
+  if (overlaps(engine, x, y, CONSTRUCTION.cellWidth, CONSTRUCTION.cellHeight)) return undefined;
+  const definition = BLOCKS[id];
+  const body = Matter.Bodies.rectangle(x, y, CONSTRUCTION.cellWidth, CONSTRUCTION.cellHeight, {
+    friction: 0.82,
+    frictionStatic: 1,
+    restitution: 0.03,
+    density: definition.density,
+    sleepThreshold: 90,
+    collisionFilter: { category: CASTLE_COLLISION_CATEGORY },
+    label: `${side}-brick`,
+  });
+  bodyMeta.set(body.id, {
+    width: CONSTRUCTION.cellWidth,
+    height: CONSTRUCTION.cellHeight,
+    hp: definition.hp,
+    maxHp: definition.hp,
+    kind: "brick",
+    side,
+    block: id,
+  });
+  Matter.Composite.add(engine.world, body);
+  return body;
+}
+
+export function placeZiggurat(
+  engine: Matter.Engine,
+  side: Side,
+  id: ZigguratId,
+): Matter.Body | undefined {
+  const definition = ZIGGURATS[id];
+  const x =
+    side === "left"
+      ? CONSTRUCTION.x + CONSTRUCTION.width / 2
+      : WORLD.width - CONSTRUCTION.x - CONSTRUCTION.width / 2;
+  const y = WORLD.ground - definition.height / 2;
+  const previous = getCore(engine, side);
+  if (overlaps(engine, x, y, definition.width, definition.height, previous?.id)) return undefined;
+  if (previous) removeBody(engine, previous);
+  const body = Matter.Bodies.rectangle(x, y, definition.width, definition.height, {
+    friction: 0.9,
+    density: 0.006,
+    sleepThreshold: 120,
+    collisionFilter: { category: CASTLE_COLLISION_CATEGORY },
+    label: `${side}-core`,
+  });
+  bodyMeta.set(body.id, {
+    width: definition.width,
+    height: definition.height,
+    hp: definition.hp,
+    maxHp: definition.hp,
+    kind: "core",
+    side,
+    ziggurat: id,
+  });
+  Matter.Composite.add(engine.world, body);
+  return body;
+}
+
+function reject(message: string): ConstructionResult {
+  return { accepted: false, event: message };
+}
+
+export function applyConstructionCommand(
+  context: ConstructionContext,
+  command: ConstructionCommand,
+): ConstructionResult {
+  const { engine, players, side } = context;
+  const player = players[side];
+  if (player.ready) return reject("Крепость уже готова к осаде");
+  switch (command.type) {
+    case "place": {
+      const definition = BLOCKS[command.block];
+      if (player.buildGold < definition.cost) return reject("Недостаточно строительного золота");
+      const body = placeBlock(engine, side, command.block, command.column, command.row);
+      if (!body) return reject("Эта клетка занята или находится вне зоны строительства");
+      player.buildGold -= definition.cost;
+      return { accepted: true, event: `${definition.name}: блок установлен` };
+    }
+    case "core": {
+      const previous = getCore(engine, side);
+      const previousMeta = previous ? bodyMeta.get(previous.id) : undefined;
+      const previousCost = previousMeta?.ziggurat ? ZIGGURATS[previousMeta.ziggurat].cost : 0;
+      if (previousMeta?.ziggurat === command.ziggurat)
+        return { accepted: true, event: "Этот зиккурат уже выбран" };
+      const definition = ZIGGURATS[command.ziggurat];
+      const available = player.buildGold + previousCost;
+      if (available < definition.cost) return reject("Недостаточно строительного золота");
+      const body = placeZiggurat(engine, side, command.ziggurat);
+      if (!body) return reject("Для этого зиккурата нужно освободить место");
+      player.buildGold = available - definition.cost;
+      return { accepted: true, event: `${definition.name} зиккурат: ядро установлено` };
+    }
+    case "remove": {
+      const body = Matter.Composite.allBodies(engine.world).find(
+        (candidate) => candidate.id === command.bodyId,
+      );
+      const meta = body ? bodyMeta.get(body.id) : undefined;
+      if (!body || !meta || meta.side !== side || (!meta.block && !meta.ziggurat))
+        return reject("Здесь нет вашего строительного блока");
+      const refund = meta.block
+        ? BLOCKS[meta.block].cost
+        : meta.ziggurat
+          ? ZIGGURATS[meta.ziggurat].cost
+          : 0;
+      removeBody(engine, body);
+      player.buildGold += refund;
+      return { accepted: true, event: `Блок убран: +${refund} золота` };
+    }
+    case "ready": {
+      if (!getCore(engine, side)) return reject("Сначала выберите зиккурат для ядра");
+      player.ready = true;
+      return {
+        accepted: true,
+        event: players[side === "left" ? "right" : "left"].ready
+          ? "Осада начинается"
+          : "Крепость готова. Ожидание соперника",
+      };
+    }
+    default: {
+      const unreachable: never = command;
+      throw new TypeError(`Неизвестная команда строительства: ${String(unreachable)}`);
+    }
+  }
+}
+
+export function buildTrainingFortress(context: ConstructionContext): void {
+  applyConstructionCommand(context, { type: "core", ziggurat: "medium" });
+  for (const column of [0, 1, 7, 8]) {
+    for (const row of [0, 1])
+      applyConstructionCommand(context, { type: "place", block: "stone", column, row });
+  }
+  for (const column of [9, 10])
+    applyConstructionCommand(context, { type: "place", block: "wood", column, row: 0 });
+  applyConstructionCommand(context, { type: "ready" });
+}

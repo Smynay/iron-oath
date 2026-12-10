@@ -5,6 +5,8 @@ import type { GameSnapshot } from "../src/types";
 function snapshotAt(x: number, clicks: number): GameSnapshot {
   const player = {
     gold: 90,
+    buildGold: 600,
+    ready: false,
     damageLevel: 0,
     economyLevel: 0,
     armorLevel: 0,

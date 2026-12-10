@@ -1,5 +1,6 @@
 import type { PeerConnection } from "./network";
-import type { UI } from "./ui";
+import type { Side } from "./types";
+import type { UI, UiAction } from "./ui";
 
 export class PeerFlow {
   private busy = false;
@@ -8,6 +9,42 @@ export class PeerFlow {
     private readonly peer: PeerConnection,
     private readonly ui: UI,
   ) {}
+
+  handleAction(action: UiAction, setRole: (side: Side, authority: boolean) => void): boolean {
+    switch (action) {
+      case "host":
+        this.peer.close();
+        setRole("left", true);
+        this.ui.showPeer("host");
+        return true;
+      case "join":
+        this.peer.close();
+        setRole("right", false);
+        this.ui.showPeer("join");
+        return true;
+      case "create-offer":
+        void this.createOffer();
+        return true;
+      case "accept-offer":
+        void this.acceptOffer();
+        return true;
+      case "accept-answer":
+        void this.acceptAnswer();
+        return true;
+      case "copy-offer":
+        void this.copy("offer-output");
+        return true;
+      case "copy-answer":
+        void this.copy("answer-output");
+        return true;
+      case "cancel-peer":
+        this.peer.close();
+        this.ui.showMenu();
+        return true;
+      default:
+        return false;
+    }
+  }
 
   async createOffer(): Promise<void> {
     await this.run("Формируем приглашение и ищем сетевой маршрут…", async () => {
