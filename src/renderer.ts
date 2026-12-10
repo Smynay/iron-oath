@@ -3,7 +3,7 @@ import type { WeaponId } from "./config";
 import type { BodySnapshot, GameSnapshot, Side } from "./types";
 import { drawConstructionGrid, drawConstructionPreview } from "./construction-renderer";
 import type { ConstructionPreview } from "./construction-renderer";
-import { drawCore, traceZiggurat } from "./core-renderer";
+import { drawCore, drawCoreFlag, traceZiggurat } from "./core-renderer";
 import { drawCannon, drawScenery } from "./scenery";
 import { predictProjectilePaths } from "./world";
 
@@ -56,7 +56,9 @@ export class Renderer {
     ctx.setTransform(scale, 0, 0, scale, offsetX, offsetY);
     drawScenery(ctx);
     if (snapshot.phase === "building") drawConstructionGrid(ctx, localSide);
-    this.drawFlags(ctx);
+    for (const body of snapshot.bodies) {
+      if (body.kind === "core") drawCoreFlag(ctx, body);
+    }
     drawCannon(ctx, "left", localSide === "left" ? angle : 45);
     drawCannon(ctx, "right", localSide === "right" ? angle : 45);
     for (const body of snapshot.bodies) this.drawBody(ctx, body);
@@ -164,7 +166,10 @@ export class Renderer {
       ctx.strokeStyle = "rgba(242,236,220,.24)";
       ctx.lineWidth = 1.5;
       ctx.stroke();
-      if (body.kind === "core") drawCore(ctx, body);
+      if (body.kind === "core") {
+        ctx.clip();
+        drawCore(ctx, body);
+      }
       if (health < 0.72) this.drawCrack(ctx, body.width, body.height);
     }
     ctx.restore();
@@ -181,24 +186,6 @@ export class Renderer {
     ctx.moveTo(-5, -4);
     ctx.lineTo(-width / 3, 3);
     ctx.stroke();
-  }
-
-  private drawFlags(ctx: CanvasRenderingContext2D): void {
-    for (const side of ["left", "right"] as const) {
-      const x = side === "left" ? 270 : WORLD.width - 270;
-      ctx.strokeStyle = "#282923";
-      ctx.lineWidth = 4;
-      ctx.beginPath();
-      ctx.moveTo(x, WORLD.ground - 118);
-      ctx.lineTo(x, WORLD.ground - 230);
-      ctx.stroke();
-      ctx.fillStyle = side === "left" ? "#83a6bb" : "#ce7665";
-      ctx.beginPath();
-      ctx.moveTo(x, WORLD.ground - 226);
-      ctx.lineTo(x + (side === "left" ? 65 : -65), WORLD.ground - 208);
-      ctx.lineTo(x, WORLD.ground - 184);
-      ctx.fill();
-    }
   }
 
   private drawAim(

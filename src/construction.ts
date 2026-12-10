@@ -1,5 +1,5 @@
 import Matter from "matter-js";
-import { BLOCKS, CONSTRUCTION, WORLD, ZIGGURATS } from "./config";
+import { BLOCKS, CONSTRUCTION, WORLD, ZIGGURATS, ZIGGURAT_TIER_WIDTHS } from "./config";
 import type { BlockId, ZigguratId } from "./config";
 import type { GameCommand, PlayerState, Side } from "./types";
 import { bodyMeta, CASTLE_COLLISION_CATEGORY, getCore, removeBody } from "./world";
@@ -100,13 +100,24 @@ export function placeZiggurat(
   const previous = getCore(engine, side);
   if (overlaps(engine, x, y, definition.width, definition.height, previous?.id)) return undefined;
   if (previous) removeBody(engine, previous);
-  const body = Matter.Bodies.rectangle(x, y, definition.width, definition.height, {
+  const tierHeight = definition.height / ZIGGURAT_TIER_WIDTHS.length;
+  const parts = ZIGGURAT_TIER_WIDTHS.map((widthRatio, tier) =>
+    Matter.Bodies.rectangle(
+      x,
+      WORLD.ground - tierHeight * (tier + 0.5),
+      definition.width * widthRatio,
+      tierHeight,
+      { density: 0.006 },
+    ),
+  );
+  const body = Matter.Body.create({
+    parts,
     friction: 0.9,
-    density: 0.006,
     sleepThreshold: 120,
     collisionFilter: { category: CASTLE_COLLISION_CATEGORY },
     label: `${side}-core`,
   });
+  Matter.Body.setCentre(body, { x, y });
   bodyMeta.set(body.id, {
     width: definition.width,
     height: definition.height,

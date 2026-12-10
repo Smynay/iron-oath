@@ -23,6 +23,7 @@ export const BLOCKS = {
 
 export const ZIGGURAT_IDS = ["small", "medium", "large"] as const;
 export type ZigguratId = (typeof ZIGGURAT_IDS)[number];
+export const ZIGGURAT_TIER_WIDTHS = [1, 2 / 3, 1 / 3] as const;
 export const ZIGGURATS = {
   small: { name: "Малый", hp: 360, cost: 90, width: 72, height: 96 },
   medium: { name: "Средний", hp: 600, cost: 180, width: 104, height: 136 },
