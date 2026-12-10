@@ -5,6 +5,9 @@ async function startTraining(page: Page): Promise<void> {
   await page.goto("/");
   await page.getByRole("button", { name: /Начать тренировку/ }).click();
   await expect(page.locator("#menu")).toBeHidden();
+  await page.locator('[data-ziggurat="small"]').click();
+  await page.locator('[data-action="ready"]').click();
+  await expect(page.locator("#build-deck")).toBeHidden();
   await expect(page.locator("#battle")).toBeFocused();
 }
 
@@ -38,6 +41,31 @@ test("castle health panels balance the top bar around the clock at every breakpo
   }
 });
 
+test("construction palette spends and refunds the budget before starting the round", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: /Начать тренировку/ }).click();
+  await page.locator('[data-ziggurat="large"]').click();
+  await expect(page.locator("#build-gold")).toHaveText("300");
+  await expect(page.locator("#left-hp")).toHaveText("900 / 900");
+
+  await page.locator("#battle").focus();
+  await page.keyboard.press("1");
+  for (let move = 0; move < 3; move += 1) await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#build-gold")).toHaveText("284");
+  await page.keyboard.press("Delete");
+  await expect(page.locator("#build-gold")).toHaveText("300");
+
+  await page.locator('[data-ziggurat="small"]').focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#build-gold")).toHaveText("510");
+  await page.locator('[data-action="ready"]').click();
+  await expect(page.locator("#build-deck")).toBeHidden();
+  await expect(page.locator("#command-deck")).toBeVisible();
+});
+
 test("holding Space mines gold only once until the key is released", async ({ page }) => {
   await startTraining(page);
 
@@ -57,7 +85,8 @@ test("keyboard mining, firing and an economy purchase change authoritative playe
   await expect(page.locator("#clicks")).toHaveText("12");
   await page.keyboard.press("Enter");
   await expect(page.locator("#shots")).toHaveText("1");
-  await page.locator('[data-upgrade="economy"]').click();
+  await page.locator('[data-upgrade="economy"]').focus();
+  await page.keyboard.press("Enter");
 
   await expect(page.locator('[data-level="economy"]')).toHaveText("1 / 5");
   await expect(page.locator("#click-gain")).toHaveText("+3");
@@ -112,12 +141,12 @@ test("an unlocked fire pot damages the enemy core through the outer wall", async
   await page.keyboard.press("Enter");
 
   await expect(page.locator('[data-weapon="fire"]')).toHaveAttribute("aria-pressed", "true");
-  await expect(page.locator("#right-hp")).toHaveText("696 / 720", { timeout: 12_000 });
+  await expect(page.locator("#right-hp")).toHaveText("576 / 600", { timeout: 12_000 });
 });
 
-test("guest commands reach the host over a real WebRTC data channel", async ({ context }) => {
+async function connectPeers(host: Page, guest: Page): Promise<void> {
   const rooms = new Map<string, Record<string, unknown>>();
-  await context.route("https://signaling.test/rooms/**", async (route) => {
+  await host.context().route("https://signaling.test/rooms/**", async (route) => {
     const match = /^\/rooms\/([A-Z2-9]{4})(?:\/(offer|answer))?\.json$/.exec(
       new URL(route.request().url()).pathname,
     );
@@ -149,8 +178,6 @@ test("guest commands reach the host over a real WebRTC data channel", async ({ c
         });
     }
   });
-  const host = await context.newPage();
-  const guest = await context.newPage();
   await host.goto("/");
   await guest.goto("/");
 
@@ -165,6 +192,18 @@ test("guest commands reach the host over a real WebRTC data channel", async ({ c
   await expect(host.locator("#menu")).toBeHidden({ timeout: 15_000 });
   await expect(guest.locator("#menu")).toBeHidden({ timeout: 15_000 });
   await expect.poll(() => rooms.has(roomCode)).toBe(false);
+}
+
+test("guest commands reach the host over a real WebRTC data channel", async ({ context }) => {
+  const host = await context.newPage();
+  const guest = await context.newPage();
+  await connectPeers(host, guest);
+  await host.locator('[data-ziggurat="small"]').click();
+  await guest.locator('[data-ziggurat="small"]').click();
+  await host.locator('[data-action="ready"]').click();
+  await guest.locator('[data-action="ready"]').click();
+  await expect(host.locator("#build-deck")).toBeHidden();
+  await expect(guest.locator("#build-deck")).toBeHidden();
 
   for (let click = 0; click < 6; click += 1) await guest.keyboard.press("Space");
   await guest.keyboard.press("Enter");
@@ -178,6 +217,22 @@ test("guest commands reach the host over a real WebRTC data channel", async ({ c
   expect(await guest.locator("#roulette-result").textContent()).toBe(
     await host.locator("#roulette-result").textContent(),
   );
+});
+
+test("P2P disconnect during construction offers a visible return to menu", async ({ context }) => {
+  const host = await context.newPage();
+  const guest = await context.newPage();
+  await connectPeers(host, guest);
+  await host.locator('[data-ziggurat="small"]').click();
+  await host.locator('[data-action="ready"]').click();
+  await expect(host.locator("#build-status")).toHaveText("Крепость готова. Ожидание соперника.");
+
+  await guest.close();
+
+  await expect(host.locator("#disconnect")).toBeVisible({ timeout: 15_000 });
+  await expect(host.locator("#disconnect-title")).toHaveText("Соперник отключился");
+  await host.locator('#disconnect [data-action="menu"]').click();
+  await expect(host.locator("#menu")).toBeVisible();
 });
 
 test("a room code can be pasted after copying without the Clipboard API", async ({ page }) => {

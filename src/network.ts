@@ -112,6 +112,8 @@ export class PeerConnection {
   }
 
   close(): void {
+    if (this.channel) this.channel.onclose = null;
+    if (this.peer) this.peer.onconnectionstatechange = null;
     this.channel?.close();
     this.peer?.close();
     this.channel = null;

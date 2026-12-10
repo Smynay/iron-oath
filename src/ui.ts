@@ -1,9 +1,11 @@
 import { UPGRADE_IDS, WEAPONS, WEAPON_IDS, upgradeCost } from "./config";
-import type { UpgradeId, WeaponId } from "./config";
-import type { GameSnapshot, Side } from "./types";
+import type { BlockId, UpgradeId, WeaponId, ZigguratId } from "./config";
+import type { BuildTool, GameSnapshot, Side } from "./types";
 import { appTemplate } from "./templates";
 import { ROULETTE_WHEEL, rouletteColor } from "./roulette";
 import type { RouletteColor } from "./roulette";
+import { updateConstructionUi } from "./construction-ui";
+import { byId } from "./dom";
 
 export type UiAction =
   | "training"
@@ -19,6 +21,8 @@ export type UiAction =
   | "join-room"
   | "wait-answer"
   | "cancel-peer"
+  | "ready"
+  | "erase"
   | "restart"
   | "menu";
 
@@ -27,12 +31,8 @@ export interface UiHandlers {
   roulette: (color: RouletteColor, stake: number) => void;
   weapon: (weapon: WeaponId) => void;
   upgrade: (upgrade: UpgradeId) => void;
-}
-
-function byId<T extends HTMLElement>(id: string): T {
-  const element = document.getElementById(id);
-  if (!element) throw new TypeError(`Элемент #${id} не найден`);
-  return element as T;
+  block: (block: BlockId) => void;
+  ziggurat: (ziggurat: ZigguratId) => void;
 }
 
 export class UI {
@@ -45,6 +45,7 @@ export class UI {
   private rouletteId = 0;
   private rouletteFrame: number | null = null;
   private rouletteTimer: number | null = null;
+  private buildTool: BuildTool = "stone";
 
   constructor(root: HTMLElement, handlers: UiHandlers) {
     root.innerHTML = appTemplate();
@@ -58,6 +59,8 @@ export class UI {
       const weapon = button.dataset["weapon"];
       const upgrade = button.dataset["upgrade"];
       const roulette = button.dataset["roulette"];
+      const block = button.dataset["block"];
+      const ziggurat = button.dataset["ziggurat"];
       if (action) handlers.action(action as UiAction);
       else if (roulette) {
         const stake = Number(byId<HTMLInputElement>("roulette-stake").value);
@@ -65,6 +68,8 @@ export class UI {
           handlers.roulette(roulette as RouletteColor, stake);
       } else if (weapon) handlers.weapon(weapon as WeaponId);
       else if (upgrade) handlers.upgrade(upgrade as UpgradeId);
+      else if (block) handlers.block(block as BlockId);
+      else if (ziggurat) handlers.ziggurat(ziggurat as ZigguratId);
     });
     root.addEventListener("input", (event) => {
       if (event.target instanceof HTMLInputElement && event.target.id === "roulette-stake")
@@ -81,6 +86,9 @@ export class UI {
     power: number,
   ): void {
     const player = snapshot.players[side];
+    if (snapshot.phase === "playing" && !byId("build-deck").hidden)
+      this.canvas.focus({ preventScroll: true });
+    updateConstructionUi(snapshot, side, this.buildTool);
     byId("timer").textContent = this.time(snapshot.remaining);
     byId("gold").textContent = Math.floor(player.gold).toString();
     byId("income").textContent = `+${3 + player.economyLevel * 2} / сек`;
@@ -130,11 +138,15 @@ export class UI {
     if (snapshot.phase === "finished" && !this.resultShown) this.showResult(snapshot, side);
   }
 
+  setBuildTool(tool: BuildTool): void {
+    this.buildTool = tool;
+  }
+
   private updateHealth(snapshot: GameSnapshot, side: Side): void {
     const core = snapshot.bodies.find((body) => body.kind === "core" && body.side === side);
     const hp = core?.hp ?? 0;
     const maxHp = core?.maxHp ?? 1;
-    byId(`${side}-hp`).textContent = `${hp} / ${maxHp}`;
+    byId(`${side}-hp`).textContent = core ? `${hp} / ${maxHp}` : "НЕТ ЯДРА";
     byId(`${side}-health`).style.transform = `scaleX(${Math.max(0, hp / maxHp)})`;
   }
 
@@ -240,6 +252,7 @@ export class UI {
   showGame(): void {
     byId("menu").hidden = true;
     byId("result").hidden = true;
+    byId("disconnect").hidden = true;
     this.resultShown = false;
     this.rouletteId = 0;
     this.rouletteAnimating = false;
@@ -251,10 +264,17 @@ export class UI {
   showMenu(): void {
     byId("menu").hidden = false;
     byId("result").hidden = true;
+    byId("disconnect").hidden = true;
     byId("help").hidden = true;
     byId("mode-picker").hidden = false;
     byId("connection-pane").hidden = true;
     this.resultShown = false;
+  }
+
+  showDisconnect(reason: string): void {
+    byId("disconnect-copy").textContent = `${reason} Можно вернуться в меню и создать новую дуэль.`;
+    byId("disconnect").hidden = false;
+    document.querySelector<HTMLButtonElement>('#disconnect [data-action="menu"]')?.focus();
   }
 
   showHelp(show: boolean): void {

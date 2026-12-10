@@ -1,13 +1,17 @@
 import { z } from "zod";
-import type { UpgradeId, WeaponId } from "./config";
+import { BLOCK_IDS, CONSTRUCTION, ZIGGURAT_IDS } from "./config";
+import type { BlockId, UpgradeId, WeaponId, ZigguratId } from "./config";
 import type { RouletteColor } from "./roulette";
 
 export type Side = "left" | "right";
-export type Phase = "menu" | "playing" | "finished";
+export type Phase = "menu" | "building" | "playing" | "finished";
 export type BodyKind = "brick" | "core" | "projectile" | "ram";
+export type BuildTool = BlockId | "erase";
 
 export interface PlayerState {
   gold: number;
+  buildGold: number;
+  ready: boolean;
   damageLevel: number;
   economyLevel: number;
   armorLevel: number;
@@ -29,6 +33,8 @@ export interface BodySnapshot {
   kind: BodyKind;
   side: Side;
   weapon?: WeaponId | undefined;
+  block?: BlockId | undefined;
+  ziggurat?: ZigguratId | undefined;
 }
 
 export interface GameSnapshot {
@@ -56,6 +62,10 @@ export type GameCommand =
   | { type: "fire"; weapon: WeaponId; angle: number; power: number }
   | { type: "upgrade"; upgrade: UpgradeId }
   | { type: "roulette"; color: RouletteColor; stake: number }
+  | { type: "place"; block: BlockId; column: number; row: number }
+  | { type: "remove"; bodyId: number }
+  | { type: "core"; ziggurat: ZigguratId }
+  | { type: "ready" }
   | { type: "restart" };
 
 const weaponSchema = z.enum(["stone", "fire", "scatter", "ram"]);
@@ -75,6 +85,23 @@ export const commandSchema = z.discriminatedUnion("type", [
     color: rouletteColorSchema,
     stake: z.number().int().min(1).max(1_000_000),
   }),
+  z.object({
+    type: z.literal("place"),
+    block: z.enum(BLOCK_IDS),
+    column: z
+      .number()
+      .int()
+      .min(0)
+      .max(CONSTRUCTION.columns - 1),
+    row: z
+      .number()
+      .int()
+      .min(0)
+      .max(CONSTRUCTION.rows - 1),
+  }),
+  z.object({ type: z.literal("remove"), bodyId: z.number().int().positive() }),
+  z.object({ type: z.literal("core"), ziggurat: z.enum(ZIGGURAT_IDS) }),
+  z.object({ type: z.literal("ready") }),
   z.object({ type: z.literal("restart") }),
 ]);
 
@@ -90,9 +117,13 @@ const bodySchema = z.object({
   kind: z.enum(["brick", "core", "projectile", "ram"]),
   side: z.enum(["left", "right"]),
   weapon: weaponSchema.optional(),
+  block: z.enum(BLOCK_IDS).optional(),
+  ziggurat: z.enum(ZIGGURAT_IDS).optional(),
 });
 const playerSchema = z.object({
   gold: z.number(),
+  buildGold: z.number(),
+  ready: z.boolean(),
   damageLevel: z.number(),
   economyLevel: z.number(),
   armorLevel: z.number(),
@@ -102,7 +133,7 @@ const playerSchema = z.object({
   shots: z.number(),
 });
 export const snapshotSchema = z.object({
-  phase: z.enum(["menu", "playing", "finished"]),
+  phase: z.enum(["menu", "building", "playing", "finished"]),
   remaining: z.number(),
   players: z.object({ left: playerSchema, right: playerSchema }),
   bodies: z.array(bodySchema),

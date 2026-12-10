@@ -1,5 +1,6 @@
 import type { PeerConnection } from "./network";
-import type { UI } from "./ui";
+import type { Side } from "./types";
+import type { UI, UiAction } from "./ui";
 import {
   publishRoom,
   readRoomOffer,
@@ -17,6 +18,33 @@ export class PeerFlow {
     private readonly peer: PeerConnection,
     private readonly ui: UI,
   ) {}
+
+  handleAction(action: UiAction, setRole: (side: Side, authority: boolean) => void): void {
+    switch (action) {
+      case "host":
+        this.reset();
+        setRole("left", true);
+        this.ui.showPeer("host");
+        break;
+      case "join":
+        this.reset();
+        setRole("right", false);
+        this.ui.showPeer("join");
+        break;
+      case "create-room":
+        void this.createRoom();
+        break;
+      case "join-room":
+        void this.joinRoom();
+        break;
+      case "wait-answer":
+        void this.acceptAnswer();
+        break;
+      case "copy-room":
+        void this.copy();
+        break;
+    }
+  }
 
   reset(): void {
     this.pending?.abort();

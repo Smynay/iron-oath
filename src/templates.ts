@@ -1,4 +1,14 @@
-import { UPGRADES, UPGRADE_IDS, WEAPONS, WEAPON_IDS } from "./config";
+import {
+  BLOCKS,
+  BLOCK_IDS,
+  CONSTRUCTION,
+  UPGRADES,
+  UPGRADE_IDS,
+  WEAPONS,
+  WEAPON_IDS,
+  ZIGGURATS,
+  ZIGGURAT_IDS,
+} from "./config";
 
 export function appTemplate(): string {
   return `
@@ -9,7 +19,7 @@ export function appTemplate(): string {
           <div class="status-line"><span id="left-name">ВАШ ЗАМОК</span><strong id="left-hp">720 / 720</strong></div>
           <div class="health-track"><div id="left-health" class="health-fill health-fill--left"></div></div>
         </div>
-        <div class="round-clock"><span>ДО КОНЦА ОСАДЫ</span><strong id="timer">10:00</strong></div>
+        <div class="round-clock"><span id="round-label">ДО КОНЦА ОСАДЫ</span><strong id="timer">10:00</strong></div>
         <div class="castle-status castle-status--right">
           <div class="status-line"><span id="right-name">ЗАМОК СОПЕРНИКА</span><strong id="right-hp">720 / 720</strong></div>
           <div class="health-track"><div id="right-health" class="health-fill health-fill--right"></div></div>
@@ -22,12 +32,47 @@ export function appTemplate(): string {
 
       <main class="battle-shell">
         <canvas id="battle" tabindex="0" aria-label="Поле боя. Стрелки меняют угол и силу, Enter запускает снаряд."></canvas>
-        <div class="aim-readout"><span><i class="ph ph-arrows-out-line-vertical"></i> <b id="angle-value">45°</b></span><span><i class="ph ph-gauge"></i> <b id="power-value">65%</b></span></div>
+        <div id="aim-readout" class="aim-readout"><span><i class="ph ph-arrows-out-line-vertical"></i> <b id="angle-value">45°</b></span><span><i class="ph ph-gauge"></i> <b id="power-value">65%</b></span></div>
         <div id="battle-event" class="battle-event" aria-live="polite">Приготовьтесь к осаде</div>
-        <div class="field-help"><span>↑↓ угол</span><span>←→ сила</span><span>ENTER выстрел</span></div>
+        <div id="field-help" class="field-help"><span>↑↓ угол</span><span>←→ сила</span><span>ENTER выстрел</span></div>
       </main>
 
-      <section class="command-deck" aria-label="Управление осадой">
+      <section id="build-deck" class="build-deck" aria-label="Строительство крепости" hidden>
+        <div class="build-summary">
+          <div class="section-heading"><h2>Строительство крепости</h2><i class="ph ph-blueprint"></i></div>
+          <div class="build-budget"><span>Осталось</span><strong id="build-gold">${CONSTRUCTION.budget}</strong><small>из ${CONSTRUCTION.budget} золота</small></div>
+          <p id="build-status">Выберите зиккурат для ядра и расставьте блоки на своей половине поля.</p>
+          <button class="primary-button ready-button" data-action="ready" disabled>Готов к осаде</button>
+        </div>
+        <div class="build-catalog">
+          <div class="section-heading"><h2>Зиккурат — ядро крепости</h2><span>ОБЯЗАТЕЛЬНО</span></div>
+          <div class="ziggurat-grid">
+            ${ZIGGURAT_IDS.map((id) => {
+              const item = ZIGGURATS[id];
+              return `<button class="build-option" data-ziggurat="${id}" aria-pressed="false">
+                <span><strong>${item.name}</strong><small>${item.width} × ${item.height}</small></span>
+                <b>${item.hp} HP</b><span class="build-price"><i class="ph ph-coin"></i>${item.cost}</span>
+              </button>`;
+            }).join("")}
+          </div>
+        </div>
+        <div class="build-catalog">
+          <div class="section-heading"><h2>Строительные блоки</h2><span>КЛАВИШИ 1–3</span></div>
+          <div class="block-grid">
+            ${BLOCK_IDS.map((id, index) => {
+              const item = BLOCKS[id];
+              return `<button class="build-option${id === "stone" ? " selected" : ""}" data-block="${id}" aria-pressed="${id === "stone"}">
+                <span class="weapon-key">${index + 1}</span><i class="ph ${item.icon}" aria-hidden="true"></i>
+                <span><strong>${item.name}</strong><small>${item.hp} HP · ${(item.cost / item.hp).toFixed(2)} зол./HP</small></span>
+                <span class="build-price"><i class="ph ph-coin"></i>${item.cost}</span>
+              </button>`;
+            }).join("")}
+            <button class="build-option erase-option" data-action="erase" aria-pressed="false"><i class="ph ph-eraser" aria-hidden="true"></i><span><strong>Убрать блок</strong><small>Полный возврат стоимости</small></span></button>
+          </div>
+        </div>
+      </section>
+
+      <section id="command-deck" class="command-deck" aria-label="Управление осадой">
         <div class="weapons-panel">
           <div class="section-heading"><h2>Осадный арсенал</h2><span>КЛАВИШИ 1–4</span></div>
           <div class="weapon-grid">
@@ -126,10 +171,20 @@ export function appTemplate(): string {
       <section class="help-panel" role="dialog" aria-modal="true" aria-labelledby="help-title">
         <button class="icon-button close-button" data-action="close-help" aria-label="Закрыть справку"><i class="ph ph-x"></i></button>
         <h2 id="help-title">Как вести осаду</h2>
+        <p>Перед боем выберите зиккурат и потратьте до 600 золота на крепость. Дерево дешевле за 1 HP, железо позволяет разместить больше прочности на одной клетке. В P2P раунд начинается после готовности обоих игроков.</p>
         <p>Разрушьте центральное ядро вражеского замка. Если время истечёт, победит замок с более прочным ядром.</p>
         <div class="help-grid"><div><h3>Экономика</h3><p>Нажимайте Space или кнопку добычи. Вкладывайтесь в шахты, чтобы получать золото даже во время прицеливания.</p></div><div><h3>Тактика</h3><p>Камни пробивают точечно, огонь бьёт по площади, веер разрушает стены, таран эффективен по нижним ярусам.</p></div></div>
-        <div class="key-list"><span><kbd>1–4</kbd> выбрать оружие</span><span><kbd>↑ ↓</kbd> изменить угол</span><span><kbd>← →</kbd> изменить силу</span><span><kbd>Enter</kbd> выстрелить</span><span><kbd>Space</kbd> добыть золото</span><span><kbd>Esc</kbd> закрыть окно</span></div>
+        <div class="key-list"><span><kbd>1–3</kbd> материал при строительстве</span><span><kbd>Delete</kbd> убрать блок при строительстве</span><span><kbd>1–4</kbd> выбрать оружие</span><span><kbd>↑ ↓</kbd> изменить угол</span><span><kbd>← →</kbd> изменить силу</span><span><kbd>Enter</kbd> выстрелить</span><span><kbd>Space</kbd> добыть золото</span><span><kbd>Esc</kbd> закрыть окно</span></div>
         <p class="help-tip"><i class="ph ph-lightbulb"></i>Мышь тоже работает: наведите прицел на поле и нажмите для выстрела.</p>
+      </section>
+    </div>
+
+    <div id="disconnect" class="overlay" hidden>
+      <section class="result-panel" role="dialog" aria-modal="true" aria-labelledby="disconnect-title">
+        <i class="ph ph-plugs-connected result-crown" aria-hidden="true"></i>
+        <h2 id="disconnect-title">Соперник отключился</h2>
+        <p id="disconnect-copy">P2P-соединение закрыто. Можно вернуться в меню и создать новую дуэль.</p>
+        <button class="primary-button" data-action="menu">Вернуться в меню</button>
       </section>
     </div>
 
