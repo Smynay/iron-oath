@@ -14,11 +14,10 @@ export type UiAction =
   | "click"
   | "host"
   | "join"
-  | "create-offer"
-  | "accept-offer"
-  | "accept-answer"
-  | "copy-offer"
-  | "copy-answer"
+  | "create-room"
+  | "copy-room"
+  | "join-room"
+  | "wait-answer"
   | "cancel-peer"
   | "restart"
   | "menu";
@@ -265,10 +264,12 @@ export class UI {
   showPeer(mode: "host" | "join"): void {
     byId("mode-picker").hidden = true;
     byId("connection-pane").hidden = false;
-    byId("peer-title").textContent = mode === "host" ? "Создать P2P-дуэль" : "Войти по коду";
+    byId("peer-title").textContent = mode === "host" ? "Создать P2P-комнату" : "Войти в комнату";
     byId("host-steps").hidden = mode !== "host";
     byId("join-steps").hidden = mode !== "join";
-    this.networkStatus("WebRTC готов к подключению");
+    this.networkStatus(
+      mode === "host" ? "Создайте комнату и передайте код" : "Введите код комнаты хоста",
+    );
   }
 
   networkStatus(text: string, error = false): void {
@@ -276,22 +277,19 @@ export class UI {
     byId("network-status").classList.toggle("error", error);
   }
 
-  signal(
-    id: "offer-output" | "answer-output" | "offer-input" | "answer-input",
-    value?: string,
-  ): string {
-    const field = byId<HTMLTextAreaElement>(id);
+  signal(id: "room-code-output" | "room-code-input", value?: string): string {
+    const field = byId<HTMLInputElement>(id);
     if (value !== undefined) field.value = value;
     return field.value;
   }
 
-  async copySignal(id: "offer-output" | "answer-output"): Promise<void> {
+  async copySignal(id: "room-code-output"): Promise<void> {
     const value = this.signal(id);
-    if (!value) throw new TypeError("Сначала сформируйте код");
+    if (!value) throw new TypeError("Сначала создайте комнату");
     if (navigator.clipboard) {
       await navigator.clipboard.writeText(value);
     } else {
-      byId<HTMLTextAreaElement>(id).select();
+      byId<HTMLInputElement>(id).select();
       if (!document.execCommand("copy"))
         throw new TypeError("Не удалось скопировать код. Скопируйте выделенный текст вручную.");
     }

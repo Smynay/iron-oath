@@ -71,7 +71,7 @@ function issue(command: GameCommand): void {
 }
 
 function startTraining(): void {
-  peer.close();
+  peerFlow.reset();
   authority = true;
   training = true;
   localSide = "left";
@@ -82,7 +82,7 @@ function startTraining(): void {
 }
 
 function returnToMenu(): void {
-  peer.close();
+  peerFlow.reset();
   authority = true;
   training = false;
   localSide = "left";
@@ -112,35 +112,31 @@ function handleAction(action: UiAction): void {
       issue({ type: "click" });
       break;
     case "host":
-      peer.close();
+      peerFlow.reset();
       authority = true;
       localSide = "left";
       ui.showPeer("host");
       break;
     case "join":
-      peer.close();
+      peerFlow.reset();
       authority = false;
       localSide = "right";
       ui.showPeer("join");
       break;
-    case "create-offer":
-      void peerFlow.createOffer();
+    case "create-room":
+      void peerFlow.createRoom();
       break;
-    case "accept-offer":
-      void peerFlow.acceptOffer();
+    case "join-room":
+      void peerFlow.joinRoom();
       break;
-    case "accept-answer":
+    case "wait-answer":
       void peerFlow.acceptAnswer();
       break;
-    case "copy-offer":
-      void peerFlow.copy("offer-output");
-      break;
-    case "copy-answer":
-      void peerFlow.copy("answer-output");
+    case "copy-room":
+      void peerFlow.copy();
       break;
     case "cancel-peer":
-      peer.close();
-      ui.showMenu();
+      returnToMenu();
       break;
     case "restart":
       issue({ type: "restart" });

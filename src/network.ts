@@ -10,20 +10,6 @@ interface PeerCallbacks {
   onStatus: (status: string) => void;
 }
 
-function encode(description: RTCSessionDescriptionInit): string {
-  return btoa(JSON.stringify(description));
-}
-
-function decode(code: string): RTCSessionDescriptionInit {
-  const parsed: unknown = JSON.parse(atob(code.trim()));
-  if (typeof parsed !== "object" || parsed === null || !("type" in parsed) || !("sdp" in parsed)) {
-    throw new TypeError("Код не содержит SDP-описание");
-  }
-  if (typeof parsed.type !== "string" || typeof parsed.sdp !== "string")
-    throw new TypeError("Некорректный SDP-код");
-  return { type: parsed.type as RTCSdpType, sdp: parsed.sdp };
-}
-
 export class PeerConnection {
   private peer: RTCPeerConnection | null = null;
   private channel: RTCDataChannel | null = null;
@@ -72,40 +58,44 @@ export class PeerConnection {
     };
   }
 
-  private async readyCode(peer: RTCPeerConnection): Promise<string> {
-    if (!peer.localDescription) throw new TypeError("Браузер не создал SDP-описание");
+  private async localDescription(peer: RTCPeerConnection): Promise<RTCSessionDescription> {
     if (peer.iceGatheringState !== "complete") {
       await new Promise<void>((resolve) => {
-        const timeout = window.setTimeout(() => resolve(), 7000);
-        peer.addEventListener("icegatheringstatechange", () => {
-          if (peer.iceGatheringState === "complete") {
-            window.clearTimeout(timeout);
-            resolve();
-          }
-        });
+        const finish = () => {
+          window.clearTimeout(timeout);
+          peer.removeEventListener("icegatheringstatechange", checkState);
+          resolve();
+        };
+        const checkState = () => {
+          if (peer.iceGatheringState === "complete") finish();
+        };
+        const timeout = window.setTimeout(finish, 7000);
+        peer.addEventListener("icegatheringstatechange", checkState);
       });
     }
-    return encode(peer.localDescription);
+    const description = peer.localDescription;
+    if (!description?.sdp) throw new TypeError("Браузер не сформировал описание подключения");
+    return description;
   }
 
-  async createOffer(): Promise<string> {
+  async createRoomOffer(): Promise<RTCSessionDescription> {
     const peer = this.createPeer();
     this.configureChannel(peer.createDataChannel("iron-oath", { ordered: true }));
     await peer.setLocalDescription(await peer.createOffer());
-    return this.readyCode(peer);
+    return this.localDescription(peer);
   }
 
-  async acceptOffer(code: string): Promise<string> {
+  async createRoomAnswer(offer: RTCSessionDescriptionInit): Promise<RTCSessionDescription> {
     const peer = this.createPeer();
     peer.ondatachannel = ({ channel }) => this.configureChannel(channel);
-    await peer.setRemoteDescription(decode(code));
+    await peer.setRemoteDescription(offer);
     await peer.setLocalDescription(await peer.createAnswer());
-    return this.readyCode(peer);
+    return this.localDescription(peer);
   }
 
-  async acceptAnswer(code: string): Promise<void> {
-    if (!this.peer) throw new TypeError("Сначала создайте приглашение");
-    await this.peer.setRemoteDescription(decode(code));
+  async applyRoomAnswer(answer: RTCSessionDescriptionInit): Promise<void> {
+    if (!this.peer) throw new TypeError("Сначала создайте комнату");
+    await this.peer.setRemoteDescription(answer);
   }
 
   sendCommand(command: GameCommand): void {

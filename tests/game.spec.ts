@@ -116,22 +116,55 @@ test("an unlocked fire pot damages the enemy core through the outer wall", async
 });
 
 test("guest commands reach the host over a real WebRTC data channel", async ({ context }) => {
+  const rooms = new Map<string, Record<string, unknown>>();
+  await context.route("https://signaling.test/rooms/**", async (route) => {
+    const match = /^\/rooms\/([A-Z2-9]{4})(?:\/(offer|answer))?\.json$/.exec(
+      new URL(route.request().url()).pathname,
+    );
+    const code = match?.[1];
+    const entry = match?.[2];
+    if (!code) return route.fulfill({ status: 400 });
+    const room = rooms.get(code);
+    switch (route.request().method()) {
+      case "PUT": {
+        const payload: unknown = route.request().postDataJSON();
+        if (!entry) {
+          if (room) return route.fulfill({ status: 412 });
+          if (typeof payload !== "object" || payload === null || !("offer" in payload))
+            return route.fulfill({ status: 400 });
+          rooms.set(code, { offer: payload.offer });
+        } else {
+          if (!room) return route.fulfill({ status: 404 });
+          if (room[entry]) return route.fulfill({ status: 412 });
+          room[entry] = payload;
+        }
+        return route.fulfill({ json: payload });
+      }
+      case "DELETE":
+        rooms.delete(code);
+        return route.fulfill({ body: "null" });
+      default:
+        return route.fulfill({
+          body: JSON.stringify(entry ? (room?.[entry] ?? null) : (room ?? null)),
+        });
+    }
+  });
   const host = await context.newPage();
   const guest = await context.newPage();
   await host.goto("/");
   await guest.goto("/");
 
   await host.locator('[data-action="host"]').click();
-  await host.locator('[data-action="create-offer"]').click();
-  await expect(host.locator("#offer-output")).toHaveValue(/.{100,}/, { timeout: 15_000 });
+  await host.locator('[data-action="create-room"]').click();
+  await expect(host.locator("#room-code-output")).toHaveValue(/^[A-Z2-9]{4}$/, { timeout: 15_000 });
+  const roomCode = await host.locator("#room-code-output").inputValue();
+  await host.locator('[data-action="wait-answer"]').click();
   await guest.locator('[data-action="join"]').click();
-  await guest.locator("#offer-input").fill(await host.locator("#offer-output").inputValue());
-  await guest.locator('[data-action="accept-offer"]').click();
-  await expect(guest.locator("#answer-output")).toHaveValue(/.{100,}/, { timeout: 15_000 });
-  await host.locator("#answer-input").fill(await guest.locator("#answer-output").inputValue());
-  await host.locator('[data-action="accept-answer"]').click();
+  await guest.locator("#room-code-input").fill(roomCode.toLowerCase());
+  await guest.locator('[data-action="join-room"]').click();
   await expect(host.locator("#menu")).toBeHidden({ timeout: 15_000 });
   await expect(guest.locator("#menu")).toBeHidden({ timeout: 15_000 });
+  await expect.poll(() => rooms.has(roomCode)).toBe(false);
 
   for (let click = 0; click < 6; click += 1) await guest.keyboard.press("Space");
   await guest.keyboard.press("Enter");
@@ -147,32 +180,46 @@ test("guest commands reach the host over a real WebRTC data channel", async ({ c
   );
 });
 
-test("an invitation can be pasted after copying without the Clipboard API", async ({ page }) => {
+test("a room code can be pasted after copying without the Clipboard API", async ({ page }) => {
+  await page.route("https://signaling.test/rooms/**", (route) => route.fulfill({ body: "null" }));
   await page.addInitScript(() => {
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: undefined });
   });
   await page.goto("/");
   await page.locator('[data-action="host"]').click();
-  await page.locator('[data-action="create-offer"]').click();
-  await expect(page.locator("#offer-output")).toHaveValue(/.{100,}/, { timeout: 15_000 });
-  const invitation = await page.locator("#offer-output").inputValue();
+  await page.locator('[data-action="create-room"]').click();
+  await expect(page.locator("#room-code-output")).toHaveValue(/^[A-Z2-9]{4}$/, { timeout: 15_000 });
+  const code = await page.locator("#room-code-output").inputValue();
 
-  await page.locator('[data-action="copy-offer"]').click();
-  await page.locator("#answer-input").focus();
+  await page.locator('[data-action="copy-room"]').click();
+  await page.locator('[data-action="cancel-peer"]').click();
+  await page.locator('[data-action="join"]').click();
+  await page.locator("#room-code-input").focus();
   await page.keyboard.press("Control+v");
 
-  await expect(page.locator("#answer-input")).toHaveValue(invitation);
+  await expect(page.locator("#room-code-input")).toHaveValue(code);
 });
 
-test("an invalid invitation leaves the player in the lobby with an error state", async ({
+test("an invalid room code leaves the player in the lobby with an error state", async ({
   page,
 }) => {
   await page.goto("/");
   await page.locator('[data-action="join"]').click();
-  await page.locator("#offer-input").fill("not-a-valid-invitation");
-  await page.locator('[data-action="accept-offer"]').click();
+  await page.locator("#room-code-input").fill("abc");
+  await page.locator('[data-action="join-room"]').click();
 
   await expect(page.locator("#network-status")).toHaveClass("network-status error");
   await expect(page.locator("#menu")).toBeVisible();
   await expect(page.locator("#connection-pane")).toBeVisible();
+});
+
+test("a rejected room write displays the service error without publishing a code", async ({
+  page,
+}) => {
+  await page.route("https://signaling.test/rooms/**", (route) => route.fulfill({ status: 403 }));
+  await page.goto("/");
+  await page.locator('[data-action="host"]').click();
+  await page.locator('[data-action="create-room"]').click();
+  await expect(page.locator("#network-status")).toHaveText("Сервис комнат недоступен (HTTP 403)");
+  await expect(page.locator("#room-code-output")).toHaveValue("");
 });

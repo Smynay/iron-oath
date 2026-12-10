@@ -101,22 +101,22 @@ export function appTemplate(): string {
             <h2>Выберите бой</h2>
             <button class="primary-button training-button" data-action="training"><span><b>Начать тренировку</b><small>Бой против командира с ИИ</small></span><i class="ph ph-arrow-right"></i></button>
             <div class="divider"><span>ИЛИ НАПРЯМУЮ</span></div>
-            <div class="p2p-actions"><button class="secondary-button" data-action="host"><i class="ph ph-plus"></i>Создать P2P</button><button class="secondary-button" data-action="join"><i class="ph ph-sign-in"></i>Войти по коду</button></div>
-            <p class="network-note"><i class="ph ph-shield-check"></i>Без игрового сервера и регистрации. Код приглашения передаётся сопернику вручную.</p>
+            <div class="p2p-actions"><button class="secondary-button" data-action="host"><i class="ph ph-plus"></i>Создать комнату</button><button class="secondary-button" data-action="join"><i class="ph ph-sign-in"></i>Войти в комнату по коду</button></div>
+            <p class="network-note"><i class="ph ph-shield-check"></i>Без игрового сервера и регистрации. Сигналинг идёт через Firebase, код комнаты передаётся сопернику вручную.</p>
             <button class="text-button" data-action="help"><i class="ph ph-keyboard"></i>Управление и правила</button>
           </div>
           <div id="connection-pane" hidden>
             <button class="text-button back-button" data-action="cancel-peer"><i class="ph ph-arrow-left"></i>Назад</button>
-            <h2 id="peer-title">Создать P2P-дуэль</h2>
+            <h2 id="peer-title">Создать P2P-комнату</h2>
             <ol id="host-steps" class="connection-steps">
-              <li><span>1</span><div><label for="offer-output">Передайте приглашение сопернику</label><textarea id="offer-output" readonly placeholder="Нажмите «Сформировать приглашение»"></textarea><div class="inline-actions"><button class="secondary-button" data-action="create-offer">Сформировать приглашение</button><button class="icon-button" data-action="copy-offer" aria-label="Копировать приглашение"><i class="ph ph-copy"></i></button></div></div></li>
-              <li><span>2</span><div><label for="answer-input">Вставьте ответ соперника</label><textarea id="answer-input" placeholder="Код ответа"></textarea><button class="primary-button" data-action="accept-answer">Установить соединение</button></div></li>
+              <li><span>1</span><div><label for="room-code-output">Передайте код комнаты сопернику</label><input id="room-code-output" type="text" readonly placeholder="Код появится после создания комнаты"><div class="inline-actions"><button class="secondary-button" data-action="create-room">Создать комнату</button><button class="icon-button" data-action="copy-room" aria-label="Копировать код комнаты"><i class="ph ph-copy"></i></button></div></div></li>
+              <li><span>2</span><div><p>Ожидайте, пока соперник подключится к комнате и запишет Answer в Firebase.</p><button class="primary-button" data-action="wait-answer">Принять ответ</button></div></li>
             </ol>
             <ol id="join-steps" class="connection-steps" hidden>
-              <li><span>1</span><div><label for="offer-input">Вставьте приглашение хоста</label><textarea id="offer-input" placeholder="Код приглашения"></textarea><button class="secondary-button" data-action="accept-offer">Создать ответ</button></div></li>
-              <li><span>2</span><div><label for="answer-output">Передайте ответ хосту</label><textarea id="answer-output" readonly placeholder="Здесь появится код ответа"></textarea><button class="secondary-button" data-action="copy-answer"><i class="ph ph-copy"></i>Копировать ответ</button><p class="waiting-note"><i class="ph ph-hourglass"></i>Бой начнётся после подключения хоста.</p></div></li>
+              <li><span>1</span><div><label for="room-code-input">Введите код комнаты хоста</label><input id="room-code-input" type="text" maxlength="4" autocomplete="off" placeholder="Код комнаты"><button class="secondary-button" data-action="join-room">Подключиться к комнате</button></div></li>
+              <li><span>2</span><div><p class="waiting-note"><i class="ph ph-hourglass"></i>Бой начнётся после того, как хост примет ваш Answer.</p></div></li>
             </ol>
-            <p id="network-status" class="network-status" aria-live="polite">WebRTC готов к подключению</p>
+            <p id="network-status" class="network-status" aria-live="polite">Сигналинг через Firebase</p>
           </div>
         </div>
       </section>
