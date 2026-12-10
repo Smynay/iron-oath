@@ -38,6 +38,8 @@ jobs:
       - name: Check code
         run: bun run lint && bun run format
       - name: Build preview site
+        env:
+          VITE_FIREBASE_DB_URL: ${{ vars.FIREBASE_DB_URL }}
         run: bun run build
       - name: Test game
         run: bun run test

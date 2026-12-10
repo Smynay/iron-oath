@@ -38,6 +38,7 @@ jobs:
           VITE_TURN_URLS: ${{ vars.TURN_URLS }}
           VITE_TURN_USERNAME: ${{ vars.TURN_USERNAME }}
           VITE_TURN_CREDENTIAL: ${{ secrets.TURN_CREDENTIAL }}
+          VITE_FIREBASE_DB_URL: ${{ vars.FIREBASE_DB_URL }}
           CI: "1"
         run: bun run build
       - name: Publish PR preview

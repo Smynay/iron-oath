@@ -89,7 +89,7 @@ function issue(command: GameCommand): void {
 }
 
 function startTraining(): void {
-  peer.close();
+  peerFlow.reset();
   authority = true;
   training = true;
   localSide = "left";
@@ -101,7 +101,7 @@ function startTraining(): void {
 }
 
 function returnToMenu(): void {
-  peer.close();
+  peerFlow.reset();
   authority = true;
   training = false;
   localSide = "left";
@@ -144,6 +144,7 @@ function handleAction(action: UiAction): void {
       constructionControls.refresh(true);
       ui.showGame();
       break;
+    case "cancel-peer":
     case "menu":
       returnToMenu();
       break;
