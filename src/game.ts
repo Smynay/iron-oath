@@ -5,6 +5,7 @@ import type { UpgradeId, WeaponId } from "./config";
 import type { GameCommand, GameSnapshot, Phase, PlayerState, Side } from "./types";
 import { ROULETTE_WHEEL, rouletteColor, rouletteColorName } from "./roulette";
 import { applyConstructionCommand, buildTrainingFortress } from "./construction";
+import { beamEndpoints } from "./beams";
 import {
   bodyMeta,
   createPhysicsWorld,
@@ -132,6 +133,7 @@ export class Game {
       switch (command.type) {
         case "place":
         case "remove":
+        case "beam":
         case "core":
         case "ready": {
           const result = applyConstructionCommand(
@@ -165,6 +167,7 @@ export class Game {
         return this.fire(side, command.weapon, command.angle, command.power);
       case "place":
       case "remove":
+      case "beam":
       case "core":
       case "ready":
         return false;
@@ -313,6 +316,7 @@ export class Game {
       remaining: this.remaining,
       players: structuredClone(this.players),
       bodies: getSnapshotBodies(this.engine),
+      beams: beamEndpoints(this.engine),
       winner: this.winner,
       event: this.event,
       rouletteCooldown: this.rouletteCooldown,

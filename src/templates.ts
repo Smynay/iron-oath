@@ -1,4 +1,5 @@
 import {
+  BEAM,
   BLOCKS,
   BLOCK_IDS,
   CONSTRUCTION,
@@ -69,6 +70,7 @@ export function appTemplate(): string {
               </button>`;
             }).join("")}
             <button class="build-option erase-option" data-action="erase" aria-pressed="false"><i class="ph ph-eraser" aria-hidden="true"></i><span><strong>Убрать блок</strong><small>Полный возврат стоимости</small></span></button>
+            <button class="build-option" data-action="beam" aria-pressed="false"><i class="ph ph-link" aria-hidden="true"></i><span><strong>Балка</strong></span><span class="build-price"><i class="ph ph-coin" aria-hidden="true"></i>${BEAM.cost}</span></button>
           </div>
         </div>
       </section>
@@ -171,7 +173,7 @@ export function appTemplate(): string {
       <section class="help-panel" role="dialog" aria-modal="true" aria-labelledby="help-title">
         <button class="icon-button close-button" data-action="close-help" aria-label="Закрыть справку"><i class="ph ph-x"></i></button>
         <h2 id="help-title">Как вести осаду</h2>
-        <p>Перед боем выберите размер зиккурата и поставьте его на своей сетке. До начала осады его можно переместить. На крепость даётся ${CONSTRUCTION.budget} золота. Дерево дешевле за 1 HP, железо позволяет разместить больше прочности на одной клетке. В P2P раунд начинается после готовности обоих игроков.</p>
+        <p>Перед боем выберите размер зиккурата и поставьте его на своей сетке. До начала осады его можно переместить. На крепость даётся ${CONSTRUCTION.budget} золота. Дерево дешевле за 1 HP, железо позволяет разместить больше прочности на одной клетке. Балка соединяет два блока. Чтобы снять балку, выберите ту же пару. В P2P раунд начинается после готовности обоих игроков.</p>
         <p>Разрушьте центральное ядро вражеского замка. Если время истечёт, победит замок с более прочным ядром.</p>
         <div class="help-grid"><div><h3>Экономика</h3><p>Нажимайте Space или кнопку добычи. Вкладывайтесь в шахты, чтобы получать золото даже во время прицеливания.</p></div><div><h3>Тактика</h3><p>Камни пробивают точечно, огонь бьёт по площади, веер разрушает стены, таран эффективен по нижним ярусам.</p></div></div>
         <div class="key-list"><span><kbd>1–3</kbd> материал при строительстве</span><span><kbd>Delete</kbd> убрать блок при строительстве</span><span><kbd>1–4</kbd> выбрать оружие</span><span><kbd>↑ ↓</kbd> изменить угол</span><span><kbd>← →</kbd> изменить силу</span><span><kbd>Enter</kbd> выстрелить</span><span><kbd>Space</kbd> добыть золото</span><span><kbd>Esc</kbd> закрыть окно</span></div>

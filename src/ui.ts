@@ -22,6 +22,7 @@ export type UiAction =
   | "cancel-peer"
   | "ready"
   | "erase"
+  | "beam"
   | "restart"
   | "menu";
 

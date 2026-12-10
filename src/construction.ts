@@ -1,10 +1,14 @@
 import Matter from "matter-js";
-import { BLOCKS, CONSTRUCTION, WORLD, ZIGGURATS, ZIGGURAT_TIER_WIDTHS } from "./config";
+import { BEAM, BLOCKS, CONSTRUCTION, WORLD, ZIGGURATS, ZIGGURAT_TIER_WIDTHS } from "./config";
 import type { BlockId, ZigguratId } from "./config";
 import type { GameCommand, PlayerState, Side } from "./types";
 import { bodyMeta, CASTLE_COLLISION_CATEGORY, getCore, removeBody } from "./world";
+import { addBeam, removeBeams } from "./beams";
 
-type ConstructionCommand = Extract<GameCommand, { type: "place" | "remove" | "core" | "ready" }>;
+type ConstructionCommand = Extract<
+  GameCommand,
+  { type: "place" | "remove" | "beam" | "core" | "ready" }
+>;
 interface ConstructionContext {
   engine: Matter.Engine;
   players: Record<Side, PlayerState>;
@@ -161,6 +165,34 @@ export function applyConstructionCommand(
       player.buildGold -= definition.cost;
       return { accepted: true, event: `${definition.name}: блок установлен` };
     }
+    case "beam": {
+      const bodies = Matter.Composite.allBodies(engine.world);
+      const from = bodies.find((body) => body.id === command.from);
+      const to = bodies.find((body) => body.id === command.to);
+      if (
+        !from ||
+        !to ||
+        from === to ||
+        ![from, to].every((body) => {
+          const meta = bodyMeta.get(body.id);
+          return meta?.kind === "brick" && meta.side === side;
+        })
+      )
+        return reject("Балка должна соединять два ваших блока");
+      if (removeBeams(engine, command)) {
+        player.buildGold += BEAM.cost;
+        return { accepted: true, event: `Балка снята: +${BEAM.cost} золота` };
+      }
+      if (
+        Math.hypot(from.position.x - to.position.x, from.position.y - to.position.y) >
+        BEAM.maxLength
+      )
+        return reject("Блоки слишком далеко друг от друга");
+      if (player.buildGold < BEAM.cost) return reject("Недостаточно строительного золота");
+      addBeam(engine, from, to);
+      player.buildGold -= BEAM.cost;
+      return { accepted: true, event: "Балка установлена" };
+    }
     case "core": {
       const previous = getCore(engine, side);
       const previousMeta = previous ? bodyMeta.get(previous.id) : undefined;
@@ -192,9 +224,9 @@ export function applyConstructionCommand(
         : meta.ziggurat
           ? ZIGGURATS[meta.ziggurat].cost
           : 0;
-      removeBody(engine, body);
-      player.buildGold += refund;
-      return { accepted: true, event: `Блок убран: +${refund} золота` };
+      const totalRefund = refund + removeBody(engine, body) * BEAM.cost;
+      player.buildGold += totalRefund;
+      return { accepted: true, event: `Блок убран: +${totalRefund} золота` };
     }
     case "ready": {
       if (!getCore(engine, side)) return reject("Сначала выберите зиккурат для ядра");

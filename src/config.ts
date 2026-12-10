@@ -5,6 +5,8 @@ export const STARTING_GOLD = 150;
 const buildColumns = 20;
 const buildCellWidth = 40;
 
+export const BEAM = { cost: 24, maxLength: 120 } as const;
+
 export const CONSTRUCTION = {
   budget: 800,
   x: 60,
