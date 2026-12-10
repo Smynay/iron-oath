@@ -209,7 +209,6 @@ kbd { font: 600 10px ui-monospace, monospace; letter-spacing: .04em; }
 .inline-actions .icon-button { margin-top: 8px; border-color: #4a4a3f; }
 .network-status { margin: 16px 0 0; color: #b5b1a4; font-size: 11px; }
 .network-status.error { color: #e49a87; }
-.waiting-note { display: flex; align-items: center; gap: 7px; color: #b5b1a4; font-size: 11px; }
 
 .help-panel, .result-panel { position: relative; width: min(600px, 100%); padding: 36px; background: #24251f; color: #f2ecdc; border: 1px solid #4a4a3f; border-radius: 8px; box-shadow: 0 24px 70px rgba(20,20,19,.4); }
 .close-button { position: absolute; right: 14px; top: 14px; }
