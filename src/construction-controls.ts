@@ -3,6 +3,8 @@ import { constructionPosition } from "./construction";
 import type { ConstructionPreview } from "./construction-renderer";
 import type { BuildTool, GameCommand, GameSnapshot, Side } from "./types";
 
+const initialColumn = Math.floor(CONSTRUCTION.columns / 2);
+
 interface ConstructionControlsHandlers {
   issue: (command: GameCommand) => void;
   snapshot: () => GameSnapshot;
@@ -13,12 +15,12 @@ interface ConstructionControlsHandlers {
 
 export class ConstructionControls {
   private tool: BuildTool = "stone";
-  private cursor = { column: 5, row: 0 };
+  private cursor = { column: initialColumn, row: 0 };
 
   constructor(private readonly handlers: ConstructionControlsHandlers) {}
 
   reset(): void {
-    this.cursor = { column: 5, row: 0 };
+    this.cursor = { column: initialColumn, row: 0 };
     this.select("stone");
   }
 

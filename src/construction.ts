@@ -215,11 +215,11 @@ export function applyConstructionCommand(
 
 export function buildTrainingFortress(context: ConstructionContext): void {
   applyConstructionCommand(context, { type: "core", ziggurat: "medium" });
-  for (const column of [0, 1, 7, 8]) {
+  for (const column of [5, 6, 12, 13]) {
     for (const row of [0, 1])
       applyConstructionCommand(context, { type: "place", block: "stone", column, row });
   }
-  for (const column of [9, 10])
+  for (const column of [14, 15])
     applyConstructionCommand(context, { type: "place", block: "wood", column, row: 0 });
   applyConstructionCommand(context, { type: "ready" });
 }

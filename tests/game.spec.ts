@@ -71,9 +71,11 @@ test("construction palette spends and refunds the budget before starting the rou
   await page.goto("/");
   await page.getByRole("button", { name: /Начать тренировку/ }).click();
   await page.locator('[data-block="wood"]').click();
-  await clickBuildCell(page, 1, 20);
+  await clickBuildCell(page, 19, 20);
   await expect(page.locator("#build-gold")).toHaveText("800");
-  await clickBuildCell(page, 1, 19);
+  await clickBuildCell(page, 20, 19);
+  await expect(page.locator("#build-gold")).toHaveText("800");
+  await clickBuildCell(page, 19, 19);
   await expect(page.locator("#build-gold")).toHaveText("784");
   await page.keyboard.press("Delete");
   await expect(page.locator("#build-gold")).toHaveText("800");

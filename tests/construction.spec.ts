@@ -68,7 +68,7 @@ test("a right-side core moves for free and stays put when a target is blocked or
   const before = game.snapshot();
 
   expect(game.command("right", { type: "core", ziggurat: "large", column: 3 })).toBe(false);
-  expect(game.command("right", { type: "core", ziggurat: "large", column: 10 })).toBe(false);
+  expect(game.command("right", { type: "core", ziggurat: "large", column: 19 })).toBe(false);
   const after = game.snapshot();
   expect(after.bodies).toEqual(before.bodies);
   expect(after.bodies.filter((body) => body.kind === "core")).toEqual([
