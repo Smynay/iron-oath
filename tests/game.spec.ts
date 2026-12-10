@@ -145,39 +145,6 @@ test("an unlocked fire pot damages the enemy core through the outer wall", async
 });
 
 async function connectPeers(host: Page, guest: Page): Promise<void> {
-  const rooms = new Map<string, Record<string, unknown>>();
-  await host.context().route("https://signaling.test/rooms/**", async (route) => {
-    const match = /^\/rooms\/([A-Z2-9]{4})(?:\/(offer|answer))?\.json$/.exec(
-      new URL(route.request().url()).pathname,
-    );
-    const code = match?.[1];
-    const entry = match?.[2];
-    if (!code) return route.fulfill({ status: 400 });
-    const room = rooms.get(code);
-    switch (route.request().method()) {
-      case "PUT": {
-        const payload: unknown = route.request().postDataJSON();
-        if (!entry) {
-          if (room) return route.fulfill({ status: 412 });
-          if (typeof payload !== "object" || payload === null || !("offer" in payload))
-            return route.fulfill({ status: 400 });
-          rooms.set(code, { offer: payload.offer });
-        } else {
-          if (!room) return route.fulfill({ status: 404 });
-          if (room[entry]) return route.fulfill({ status: 412 });
-          room[entry] = payload;
-        }
-        return route.fulfill({ json: payload });
-      }
-      case "DELETE":
-        rooms.delete(code);
-        return route.fulfill({ body: "null" });
-      default:
-        return route.fulfill({
-          body: JSON.stringify(entry ? (room?.[entry] ?? null) : (room ?? null)),
-        });
-    }
-  });
   await host.goto("/");
   await guest.goto("/");
 
@@ -185,13 +152,11 @@ async function connectPeers(host: Page, guest: Page): Promise<void> {
   await host.locator('[data-action="create-room"]').click();
   await expect(host.locator("#room-code-output")).toHaveValue(/^[A-Z2-9]{4}$/, { timeout: 15_000 });
   const roomCode = await host.locator("#room-code-output").inputValue();
-  await host.locator('[data-action="wait-answer"]').click();
   await guest.locator('[data-action="join"]').click();
   await guest.locator("#room-code-input").fill(roomCode.toLowerCase());
   await guest.locator('[data-action="join-room"]').click();
   await expect(host.locator("#menu")).toBeHidden({ timeout: 15_000 });
   await expect(guest.locator("#menu")).toBeHidden({ timeout: 15_000 });
-  await expect.poll(() => rooms.has(roomCode)).toBe(false);
 }
 
 test("guest commands reach the host over a real WebRTC data channel", async ({ context }) => {
@@ -236,7 +201,6 @@ test("P2P disconnect during construction offers a visible return to menu", async
 });
 
 test("a room code can be pasted after copying without the Clipboard API", async ({ page }) => {
-  await page.route("https://signaling.test/rooms/**", (route) => route.fulfill({ body: "null" }));
   await page.addInitScript(() => {
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: undefined });
   });
@@ -268,13 +232,13 @@ test("an invalid room code leaves the player in the lobby with an error state", 
   await expect(page.locator("#connection-pane")).toBeVisible();
 });
 
-test("a rejected room write displays the service error without publishing a code", async ({
-  page,
-}) => {
-  await page.route("https://signaling.test/rooms/**", (route) => route.fulfill({ status: 403 }));
+test("an unavailable PeerServer displays an error without publishing a code", async ({ page }) => {
+  await page.routeWebSocket("ws://127.0.0.1:9000/**", (socket) => socket.close());
   await page.goto("/");
   await page.locator('[data-action="host"]').click();
   await page.locator('[data-action="create-room"]').click();
-  await expect(page.locator("#network-status")).toHaveText("Сервис комнат недоступен (HTTP 403)");
+  await expect(page.locator("#network-status")).toHaveClass("network-status error", {
+    timeout: 25_000,
+  });
   await expect(page.locator("#room-code-output")).toHaveValue("");
 });

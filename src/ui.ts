@@ -19,7 +19,6 @@ export type UiAction =
   | "create-room"
   | "copy-room"
   | "join-room"
-  | "wait-answer"
   | "cancel-peer"
   | "ready"
   | "erase"

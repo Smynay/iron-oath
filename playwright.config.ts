@@ -14,11 +14,18 @@ export default defineConfig({
     headless: true,
     viewport: { width: 1440, height: 900 },
   },
-  webServer: {
-    command: "bun run dev -- --port 5173 --strictPort",
-    env: { VITE_FIREBASE_DB_URL: "https://signaling.test" },
-    url: "http://127.0.0.1:5173",
-    reuseExistingServer: false,
-    timeout: 30_000,
-  },
+  webServer: [
+    {
+      command: "bun run peerjs --host 127.0.0.1 --port 9000",
+      url: "http://127.0.0.1:9000/",
+      reuseExistingServer: false,
+    },
+    {
+      command: "bun run dev -- --port 5173 --strictPort",
+      env: { VITE_PEER_SERVER_URL: "http://127.0.0.1:9000/" },
+      url: "http://127.0.0.1:5173",
+      reuseExistingServer: false,
+      timeout: 30_000,
+    },
+  ],
 });
