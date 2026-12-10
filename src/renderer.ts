@@ -1,7 +1,7 @@
 import { CANNON_INSET, WORLD } from "./config";
 import type { WeaponId } from "./config";
 import type { BodySnapshot, GameSnapshot, Side } from "./types";
-import { drawConstructionGrid, drawConstructionPreview } from "./construction-renderer";
+import { drawBeams, drawConstructionGrid, drawConstructionPreview } from "./construction-renderer";
 import type { ConstructionPreview } from "./construction-renderer";
 import { drawCore, drawCoreFlag, traceZiggurat } from "./core-renderer";
 import { drawCannon, drawScenery } from "./scenery";
@@ -62,8 +62,9 @@ export class Renderer {
     drawCannon(ctx, "left", localSide === "left" ? angle : 45);
     drawCannon(ctx, "right", localSide === "right" ? angle : 45);
     for (const body of snapshot.bodies) this.drawBody(ctx, body);
+    drawBeams(ctx, snapshot);
     if (snapshot.phase === "building" && !snapshot.players[localSide].ready)
-      drawConstructionPreview(ctx, localSide, this.buildPreview);
+      drawConstructionPreview(ctx, localSide, this.buildPreview, snapshot);
     this.drawTrails(ctx, snapshot.bodies);
     if (snapshot.phase === "playing") this.drawAim(ctx, localSide, weapon, angle, power);
     this.updateAndDrawEffects(ctx, delta);

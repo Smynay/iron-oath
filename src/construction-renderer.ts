@@ -1,12 +1,35 @@
 import { CONSTRUCTION, WORLD, ZIGGURATS } from "./config";
 import { constructionPosition } from "./construction";
 import { traceZiggurat } from "./core-renderer";
-import type { BuildTool, Side } from "./types";
+import type { BuildTool, GameSnapshot, Side } from "./types";
 
 export interface ConstructionPreview {
   tool: BuildTool;
   column: number;
   row: number;
+  beamStart: number | null;
+}
+
+export function drawBeams(ctx: CanvasRenderingContext2D, snapshot: GameSnapshot): void {
+  if (snapshot.beams.length === 0) return;
+  const byId = new Map(snapshot.bodies.map((body) => [body.id, body]));
+  ctx.save();
+  ctx.lineCap = "round";
+  for (const beam of snapshot.beams) {
+    const from = byId.get(beam.from);
+    const to = byId.get(beam.to);
+    if (!from || !to) continue;
+    ctx.beginPath();
+    ctx.moveTo(from.x, from.y);
+    ctx.lineTo(to.x, to.y);
+    ctx.strokeStyle = "#4f3424";
+    ctx.lineWidth = 11;
+    ctx.stroke();
+    ctx.strokeStyle = "#e5b85c";
+    ctx.lineWidth = 5;
+    ctx.stroke();
+  }
+  ctx.restore();
 }
 
 export function drawConstructionGrid(ctx: CanvasRenderingContext2D, side: Side): void {
@@ -36,6 +59,7 @@ export function drawConstructionPreview(
   ctx: CanvasRenderingContext2D,
   side: Side,
   preview: ConstructionPreview | null,
+  snapshot: GameSnapshot,
 ): void {
   if (!preview) return;
   const point = constructionPosition(side, preview.column, preview.row);
@@ -48,8 +72,8 @@ export function drawConstructionPreview(
     ctx.beginPath();
     traceZiggurat(ctx, definition);
     ctx.fill();
-  } else if (preview.tool === "erase") {
-    ctx.strokeStyle = "#ce7665";
+  } else if (preview.tool === "erase" || preview.tool === "beam") {
+    ctx.strokeStyle = preview.tool === "beam" ? "#e5b85c" : "#ce7665";
     ctx.lineWidth = 3;
     ctx.strokeRect(
       point.x - CONSTRUCTION.cellWidth / 2,
@@ -57,6 +81,14 @@ export function drawConstructionPreview(
       CONSTRUCTION.cellWidth,
       CONSTRUCTION.cellHeight,
     );
+    const anchor = snapshot.bodies.find((body) => body.id === preview.beamStart);
+    if (anchor) {
+      ctx.setLineDash([8, 6]);
+      ctx.beginPath();
+      ctx.moveTo(anchor.x, anchor.y);
+      ctx.lineTo(point.x, point.y);
+      ctx.stroke();
+    }
   } else {
     ctx.fillStyle =
       preview.tool === "wood" ? "#9a6b42" : preview.tool === "iron" ? "#59656c" : "#78858a";

@@ -19,6 +19,7 @@ function snapshotAt(x: number, clicks: number): GameSnapshot {
     phase: "playing",
     remaining: 600,
     players: { left: player, right: { ...player, clicks } },
+    beams: [],
     bodies: [
       {
         id: 1,

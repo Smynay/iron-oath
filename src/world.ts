@@ -2,6 +2,7 @@ import Matter from "matter-js";
 import { CANNON_INSET, WEAPONS, WORLD } from "./config";
 import type { BlockId, WeaponId, ZigguratId } from "./config";
 import type { BodyKind, BodySnapshot, Side } from "./types";
+import { removeBeams } from "./beams";
 
 export interface BodyMeta {
   width: number;
@@ -165,9 +166,11 @@ export function predictProjectilePaths(
   });
 }
 
-export function removeBody(engine: Matter.Engine, body: Matter.Body): void {
+export function removeBody(engine: Matter.Engine, body: Matter.Body): number {
+  const removedBeams = removeBeams(engine, { from: body.id });
   bodyMeta.delete(body.id);
   Matter.Composite.remove(engine.world, body);
+  return removedBeams;
 }
 
 export function getSnapshotBodies(engine: Matter.Engine): BodySnapshot[] {

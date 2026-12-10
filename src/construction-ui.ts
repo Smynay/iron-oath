@@ -26,11 +26,13 @@ export function updateConstructionUi(snapshot: GameSnapshot, side: Side, tool: B
   byId("build-gold").textContent = player.buildGold.toString();
   byId("build-status").textContent = player.ready
     ? "Крепость готова. Ожидание соперника."
-    : typeof tool === "object"
-      ? "Выберите место на своей сетке щелчком или стрелками и Enter."
-      : core
-        ? "Добавьте блоки или начинайте осаду."
-        : "Выберите размер зиккурата, затем укажите место на сетке.";
+    : tool === "beam"
+      ? "Выберите два своих блока мышью или стрелками и Enter. Повторный выбор пары снимает балку."
+      : typeof tool === "object"
+        ? "Выберите место на своей сетке щелчком или стрелками и Enter."
+        : core
+          ? "Добавьте блоки или начинайте осаду."
+          : "Выберите размер зиккурата, затем укажите место на сетке.";
   const readyButton = document.querySelector<HTMLButtonElement>('[data-action="ready"]');
   if (readyButton) {
     readyButton.disabled = !core || player.ready;
@@ -52,10 +54,11 @@ export function updateConstructionUi(snapshot: GameSnapshot, side: Side, tool: B
     button.setAttribute("aria-pressed", String(selected));
     button.disabled = player.ready;
   }
-  const erase = document.querySelector<HTMLButtonElement>('[data-action="erase"]');
-  if (erase) {
-    erase.classList.toggle("selected", tool === "erase");
-    erase.setAttribute("aria-pressed", String(tool === "erase"));
-    erase.disabled = player.ready;
+  for (const action of ["erase", "beam"]) {
+    const button = document.querySelector<HTMLButtonElement>(`[data-action="${action}"]`);
+    if (!button) continue;
+    button.classList.toggle("selected", tool === action);
+    button.setAttribute("aria-pressed", String(tool === action));
+    button.disabled = player.ready;
   }
 }

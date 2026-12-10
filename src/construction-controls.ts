@@ -1,7 +1,7 @@
 import { BLOCK_IDS, CONSTRUCTION, WORLD } from "./config";
 import { constructionPosition } from "./construction";
 import type { ConstructionPreview } from "./construction-renderer";
-import type { BuildTool, GameCommand, GameSnapshot, Side } from "./types";
+import type { BodySnapshot, BuildTool, GameCommand, GameSnapshot, Side } from "./types";
 
 const initialColumn = Math.floor(CONSTRUCTION.columns / 2);
 
@@ -15,6 +15,7 @@ interface ConstructionControlsHandlers {
 
 export class ConstructionControls {
   private tool: BuildTool = "stone";
+  private beamStart: number | null = null;
   private cursor = { column: initialColumn, row: 0 };
 
   constructor(private readonly handlers: ConstructionControlsHandlers) {}
@@ -25,11 +26,14 @@ export class ConstructionControls {
   }
 
   refresh(active: boolean): void {
-    this.handlers.previewChanged(active ? { tool: this.tool, ...this.cursor } : null);
+    this.handlers.previewChanged(
+      active ? { tool: this.tool, ...this.cursor, beamStart: this.beamStart } : null,
+    );
   }
 
   select(tool: BuildTool): void {
     this.tool = tool;
+    this.beamStart = null;
     this.handlers.toolChanged(tool);
     this.refresh(true);
   }
@@ -103,6 +107,7 @@ export class ConstructionControls {
 
   private build(): void {
     if (this.tool === "erase") this.remove();
+    else if (this.tool === "beam") this.connectBlock();
     else if (typeof this.tool === "object")
       this.handlers.issue({
         type: "core",
@@ -113,10 +118,30 @@ export class ConstructionControls {
   }
 
   private remove(): void {
+    const body = this.bodyAtCursor();
+    if (body) {
+      if (body.id === this.beamStart) this.beamStart = null;
+      this.handlers.issue({ type: "remove", bodyId: body.id });
+    }
+  }
+
+  private connectBlock(): void {
+    const body = this.bodyAtCursor();
+    if (body?.kind !== "brick") return;
+    if (this.beamStart === null) {
+      this.beamStart = body.id;
+      return;
+    }
+    if (this.beamStart !== body.id)
+      this.handlers.issue({ type: "beam", from: this.beamStart, to: body.id });
+    this.beamStart = null;
+  }
+
+  private bodyAtCursor(): BodySnapshot | undefined {
     const snapshot = this.handlers.snapshot();
     const side = this.handlers.side();
     const point = constructionPosition(side, this.cursor.column, this.cursor.row);
-    const body = [...snapshot.bodies]
+    return [...snapshot.bodies]
       .reverse()
       .find(
         (candidate) =>
@@ -125,6 +150,5 @@ export class ConstructionControls {
           Math.abs(candidate.x - point.x) <= candidate.width / 2 &&
           Math.abs(candidate.y - point.y) <= candidate.height / 2,
       );
-    if (body) this.handlers.issue({ type: "remove", bodyId: body.id });
   }
 }

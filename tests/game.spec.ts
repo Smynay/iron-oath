@@ -2,17 +2,23 @@ import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { CONSTRUCTION, WORLD } from "../src/config";
 
-async function clickBuildCell(page: Page, column: number, row = 0): Promise<void> {
+async function clickBuildCell(
+  page: Page,
+  column: number,
+  row = 0,
+  side: "left" | "right" = "left",
+): Promise<void> {
   const canvas = page.locator("#battle");
   await canvas.scrollIntoViewIfNeeded();
   const size = await canvas.boundingBox();
   if (!size) throw new Error("Battlefield is hidden");
   const scale = Math.min(size.width / WORLD.width, size.height / WORLD.height);
+  const localX = CONSTRUCTION.x + (column + 0.5) * CONSTRUCTION.cellWidth;
   await canvas.click({
     position: {
       x:
         (size.width - WORLD.width * scale) / 2 +
-        (CONSTRUCTION.x + (column + 0.5) * CONSTRUCTION.cellWidth) * scale,
+        (side === "left" ? localX : WORLD.width - localX) * scale,
       y:
         (size.height - WORLD.height * scale) / 2 +
         (WORLD.ground - (row + 0.5) * CONSTRUCTION.cellHeight) * scale,
@@ -113,6 +119,30 @@ test("holding Space mines gold only once until the key is released", async ({ pa
   await expect(page.locator("#clicks")).toHaveText("1");
 });
 
+test("beam tool joins two blocks and refunds the same pair when removed", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: /Начать тренировку/ }).click();
+  await page.locator('[data-block="wood"]').click();
+  await clickBuildCell(page, 3, 3);
+  await clickBuildCell(page, 5, 3);
+  await expect(page.locator("#build-gold")).toHaveText("768");
+
+  const tool = page.locator('[data-action="beam"]');
+  await tool.click();
+  await expect(tool).toHaveAttribute("aria-pressed", "true");
+  await clickBuildCell(page, 3, 3);
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#battle-event")).toHaveText("Балка установлена");
+  await expect(page.locator("#build-gold")).toHaveText("744");
+
+  await clickBuildCell(page, 5, 3);
+  await clickBuildCell(page, 3, 3);
+  await expect(page.locator("#battle-event")).toContainText("Балка снята");
+  await expect(page.locator("#build-gold")).toHaveText("768");
+});
+
 test("keyboard mining, firing and an economy purchase change authoritative player state", async ({
   page,
 }) => {
@@ -205,6 +235,15 @@ test("guest commands reach the host over a real WebRTC data channel", async ({ c
   await guest.keyboard.press("ArrowLeft");
   await guest.keyboard.press("Enter");
   await expect(host.locator("#right-hp")).toHaveText("360 / 360");
+  await guest.locator('[data-block="wood"]').click();
+  await clickBuildCell(guest, 3, 0, "right");
+  await clickBuildCell(guest, 5, 0, "right");
+  await expect(guest.locator("#build-gold")).toHaveText("678");
+  await guest.locator('[data-action="beam"]').click();
+  await clickBuildCell(guest, 3, 0, "right");
+  await clickBuildCell(guest, 5, 0, "right");
+  await expect(host.locator("#battle-event")).toHaveText("Балка установлена");
+  await expect(guest.locator("#build-gold")).toHaveText("654");
   await host.locator('[data-action="ready"]').click();
   await guest.locator('[data-action="ready"]').click();
   await expect(host.locator("#build-deck")).toBeHidden();

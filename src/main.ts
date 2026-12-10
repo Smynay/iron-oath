@@ -140,6 +140,10 @@ function handleAction(action: UiAction): void {
     case "erase":
       constructionControls.select("erase");
       break;
+    case "beam":
+      constructionControls.select("beam");
+      ui.canvas.focus({ preventScroll: true });
+      break;
     case "restart":
       issue({ type: "restart" });
       snapshotInterpolation.clear();

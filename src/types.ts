@@ -6,7 +6,12 @@ import type { RouletteColor } from "./roulette";
 export type Side = "left" | "right";
 export type Phase = "menu" | "building" | "playing" | "finished";
 export type BodyKind = "brick" | "core" | "projectile" | "ram";
-export type BuildTool = BlockId | "erase" | { ziggurat: ZigguratId };
+export type BuildTool = BlockId | "erase" | "beam" | { ziggurat: ZigguratId };
+
+export interface BeamEndpoints {
+  from: number;
+  to: number;
+}
 
 export interface PlayerState {
   gold: number;
@@ -42,6 +47,7 @@ export interface GameSnapshot {
   remaining: number;
   players: Record<Side, PlayerState>;
   bodies: BodySnapshot[];
+  beams: BeamEndpoints[];
   winner: Side | "draw" | null;
   event: string;
   rouletteCooldown: number;
@@ -64,6 +70,7 @@ export type GameCommand =
   | { type: "roulette"; color: RouletteColor; stake: number }
   | { type: "place"; block: BlockId; column: number; row: number }
   | { type: "remove"; bodyId: number }
+  | ({ type: "beam" } & BeamEndpoints)
   | { type: "core"; ziggurat: ZigguratId; column?: number | undefined }
   | { type: "ready" }
   | { type: "restart" };
@@ -71,6 +78,7 @@ export type GameCommand =
 const weaponSchema = z.enum(["stone", "fire", "scatter", "ram"]);
 const upgradeSchema = z.enum(["damage", "economy", "armor"]);
 const rouletteColorSchema = z.enum(["red", "black", "green"]);
+const beamSchema = z.object({ from: z.number().int().positive(), to: z.number().int().positive() });
 export const commandSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("click") }),
   z.object({
@@ -100,6 +108,7 @@ export const commandSchema = z.discriminatedUnion("type", [
       .max(CONSTRUCTION.rows - 1),
   }),
   z.object({ type: z.literal("remove"), bodyId: z.number().int().positive() }),
+  beamSchema.extend({ type: z.literal("beam") }),
   z.object({
     type: z.literal("core"),
     ziggurat: z.enum(ZIGGURAT_IDS),
@@ -146,6 +155,7 @@ export const snapshotSchema = z.object({
   remaining: z.number(),
   players: z.object({ left: playerSchema, right: playerSchema }),
   bodies: z.array(bodySchema),
+  beams: z.array(beamSchema).default([]),
   winner: z.enum(["left", "right", "draw"]).nullable(),
   event: z.string(),
   rouletteCooldown: z.number().min(0),
