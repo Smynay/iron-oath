@@ -35,7 +35,7 @@ const peer = new PeerConnection({
       peer.sendSnapshot(snapshot);
     }
     renderer.reset();
-    constructionControls.refresh(snapshot.phase === "building");
+    constructionControls.reset();
     ui.showGame();
   },
   onSnapshot: (next) => {
@@ -64,7 +64,10 @@ const ui = new UI(root, {
   roulette: (color: RouletteColor, stake: number) => issue({ type: "roulette", color, stake }),
   upgrade: (upgrade) => issue({ type: "upgrade", upgrade }),
   block: (block) => constructionControls.select(block),
-  ziggurat: (ziggurat) => issue({ type: "core", ziggurat }),
+  ziggurat: (ziggurat) => {
+    constructionControls.select({ ziggurat });
+    ui.canvas.focus({ preventScroll: true });
+  },
 });
 const renderer = new Renderer(ui.canvas);
 const constructionControls = new ConstructionControls({
@@ -96,7 +99,7 @@ function startTraining(): void {
   game.restart(true);
   snapshot = game.snapshot();
   renderer.reset();
-  constructionControls.refresh(true);
+  constructionControls.reset();
   ui.showGame();
 }
 
@@ -141,7 +144,7 @@ function handleAction(action: UiAction): void {
       issue({ type: "restart" });
       snapshotInterpolation.clear();
       renderer.reset();
-      constructionControls.refresh(true);
+      constructionControls.reset();
       ui.showGame();
       break;
     case "cancel-peer":

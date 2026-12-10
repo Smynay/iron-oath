@@ -17,6 +17,11 @@ export class ConstructionControls {
 
   constructor(private readonly handlers: ConstructionControlsHandlers) {}
 
+  reset(): void {
+    this.cursor = { column: 5, row: 0 };
+    this.select("stone");
+  }
+
   refresh(active: boolean): void {
     this.handlers.previewChanged(active ? { tool: this.tool, ...this.cursor } : null);
   }
@@ -44,10 +49,8 @@ export class ConstructionControls {
         this.cursor.row = Math.max(0, this.cursor.row - 1);
         break;
       case "ArrowLeft":
-        this.cursor.column = Math.max(0, this.cursor.column - 1);
-        break;
       case "ArrowRight":
-        this.cursor.column = Math.min(CONSTRUCTION.columns - 1, this.cursor.column + 1);
+        this.moveColumn(key === "ArrowRight");
         break;
       case "Enter":
         if (!event.repeat) this.build();
@@ -66,32 +69,44 @@ export class ConstructionControls {
   }
 
   move(point: { x: number; y: number }): void {
-    this.updateCursor(point);
-    this.refresh(true);
+    this.refresh(this.updateCursor(point));
   }
 
   place(point: { x: number; y: number }): void {
-    this.updateCursor(point);
+    if (!this.updateCursor(point)) return;
     this.build();
     this.refresh(true);
   }
 
   erase(point: { x: number; y: number }): void {
-    this.updateCursor(point);
+    if (!this.updateCursor(point)) return;
     this.remove();
     this.refresh(true);
   }
 
-  private updateCursor(point: { x: number; y: number }): void {
+  private moveColumn(right: boolean): void {
+    const step = right === (this.handlers.side() === "left") ? 1 : -1;
+    this.cursor.column = Math.max(0, Math.min(CONSTRUCTION.columns - 1, this.cursor.column + step));
+  }
+
+  private updateCursor(point: { x: number; y: number }): boolean {
     const localX = this.handlers.side() === "left" ? point.x : WORLD.width - point.x;
     const column = Math.floor((localX - CONSTRUCTION.x) / CONSTRUCTION.cellWidth);
     const row = Math.floor((WORLD.ground - point.y) / CONSTRUCTION.cellHeight);
-    if (column >= 0 && column < CONSTRUCTION.columns && row >= 0 && row < CONSTRUCTION.rows)
-      this.cursor = { column, row };
+    if (column < 0 || column >= CONSTRUCTION.columns || row < 0 || row >= CONSTRUCTION.rows)
+      return false;
+    this.cursor = { column, row };
+    return true;
   }
 
   private build(): void {
     if (this.tool === "erase") this.remove();
+    else if (typeof this.tool === "object")
+      this.handlers.issue({
+        type: "core",
+        ziggurat: this.tool.ziggurat,
+        column: this.cursor.column,
+      });
     else this.handlers.issue({ type: "place", block: this.tool, ...this.cursor });
   }
 

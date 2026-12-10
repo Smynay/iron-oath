@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { BLOCK_IDS, BLOCKS, CONSTRUCTION, ZIGGURAT_IDS, ZIGGURATS } from "../src/config";
+import { BLOCK_IDS, BLOCKS, CONSTRUCTION, WORLD, ZIGGURAT_IDS, ZIGGURATS } from "../src/config";
 import { Game } from "../src/game";
 
 test("all block materials charge their price and provide their HP", () => {
@@ -42,10 +42,10 @@ test("construction rejects overspending and duplicate placement but refunds remo
   const game = new Game();
   game.restart();
   game.command("left", { type: "core", ziggurat: "large" });
-  for (const row of [0, 1, 2])
+  for (const row of [0, 1, 2, 3, 4])
     game.command("left", { type: "place", block: "iron", column: 0, row });
   const beforeRejected = game.snapshot();
-  const rejected = game.command("left", { type: "place", block: "iron", column: 0, row: 3 });
+  const rejected = game.command("left", { type: "place", block: "iron", column: 0, row: 5 });
   const duplicate = game.command("left", { type: "place", block: "wood", column: 0, row: 0 });
   const placed = beforeRejected.bodies.find((body) => body.kind === "brick");
   expect(placed).toBeDefined();
@@ -54,9 +54,27 @@ test("construction rejects overspending and duplicate placement but refunds remo
 
   expect(rejected).toBe(false);
   expect(duplicate).toBe(false);
-  expect(beforeRejected.players.left.buildGold).toBe(48);
+  expect(beforeRejected.players.left.buildGold).toBe(80);
   expect(removed).toBe(true);
-  expect(game.snapshot().players.left.buildGold).toBe(132);
+  expect(game.snapshot().players.left.buildGold).toBe(164);
+});
+
+test("a right-side core moves for free and stays put when a target is blocked or outside the zone", () => {
+  const game = new Game();
+  game.restart();
+  expect(game.command("right", { type: "core", ziggurat: "large", column: 3 })).toBe(true);
+  expect(game.command("right", { type: "core", ziggurat: "large", column: 8 })).toBe(true);
+  expect(game.command("right", { type: "place", block: "wood", column: 3, row: 0 })).toBe(true);
+  const before = game.snapshot();
+
+  expect(game.command("right", { type: "core", ziggurat: "large", column: 3 })).toBe(false);
+  expect(game.command("right", { type: "core", ziggurat: "large", column: 10 })).toBe(false);
+  const after = game.snapshot();
+  expect(after.bodies).toEqual(before.bodies);
+  expect(after.bodies.filter((body) => body.kind === "core")).toEqual([
+    expect.objectContaining({ side: "right", x: WORLD.width - 400 }),
+  ]);
+  expect(after.players.right.buildGold).toBe(CONSTRUCTION.budget - 300 - 16);
 });
 
 test("round starts only after both players have a core and confirm readiness", () => {

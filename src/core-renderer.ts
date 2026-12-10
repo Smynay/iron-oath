@@ -1,7 +1,10 @@
 import { ZIGGURAT_TIER_WIDTHS } from "./config";
 import type { BodySnapshot } from "./types";
 
-export function traceZiggurat(ctx: CanvasRenderingContext2D, body: BodySnapshot): void {
+export function traceZiggurat(
+  ctx: CanvasRenderingContext2D,
+  body: Pick<BodySnapshot, "width" | "height">,
+): void {
   const halfWidth = body.width / 2;
   const halfHeight = body.height / 2;
   const [, middle, top] = ZIGGURAT_TIER_WIDTHS;

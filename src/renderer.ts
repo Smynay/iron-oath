@@ -1,4 +1,4 @@
-import { WORLD } from "./config";
+import { CANNON_INSET, WORLD } from "./config";
 import type { WeaponId } from "./config";
 import type { BodySnapshot, GameSnapshot, Side } from "./types";
 import { drawConstructionGrid, drawConstructionPreview } from "./construction-renderer";
@@ -62,7 +62,8 @@ export class Renderer {
     drawCannon(ctx, "left", localSide === "left" ? angle : 45);
     drawCannon(ctx, "right", localSide === "right" ? angle : 45);
     for (const body of snapshot.bodies) this.drawBody(ctx, body);
-    if (snapshot.phase === "building") drawConstructionPreview(ctx, localSide, this.buildPreview);
+    if (snapshot.phase === "building" && !snapshot.players[localSide].ready)
+      drawConstructionPreview(ctx, localSide, this.buildPreview);
     this.drawTrails(ctx, snapshot.bodies);
     if (snapshot.phase === "playing") this.drawAim(ctx, localSide, weapon, angle, power);
     this.updateAndDrawEffects(ctx, delta);
@@ -84,7 +85,7 @@ export class Renderer {
 
   gold(side: Side, amount: number): void {
     this.texts.push({
-      x: side === "left" ? 405 : WORLD.width - 405,
+      x: side === "left" ? CANNON_INSET - 27 : WORLD.width - CANNON_INSET + 27,
       y: WORLD.ground - 130,
       life: 1,
       text: `+${amount}`,

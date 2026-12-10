@@ -1,6 +1,6 @@
 // allow: SIZE_OK — authoritative game state machine
 import Matter from "matter-js";
-import { CONSTRUCTION, UPGRADES, WEAPONS, WORLD, upgradeCost } from "./config";
+import { CONSTRUCTION, STARTING_GOLD, UPGRADES, WEAPONS, WORLD, upgradeCost } from "./config";
 import type { UpgradeId, WeaponId } from "./config";
 import type { GameCommand, GameSnapshot, Phase, PlayerState, Side } from "./types";
 import { ROULETTE_WHEEL, rouletteColor, rouletteColorName } from "./roulette";
@@ -17,7 +17,7 @@ import {
 
 function freshPlayer(): PlayerState {
   return {
-    gold: 90,
+    gold: STARTING_GOLD,
     buildGold: CONSTRUCTION.budget,
     ready: false,
     damageLevel: 0,
