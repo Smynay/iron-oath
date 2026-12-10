@@ -89,15 +89,25 @@ export function placeBlock(
 export function placeZiggurat(
   engine: Matter.Engine,
   side: Side,
-  id: ZigguratId,
+  placement: { ziggurat: ZigguratId; column?: number | undefined },
 ): Matter.Body | undefined {
+  const { ziggurat: id, column } = placement;
   const definition = ZIGGURATS[id];
-  const x =
-    side === "left"
-      ? CONSTRUCTION.x + CONSTRUCTION.width / 2
-      : WORLD.width - CONSTRUCTION.x - CONSTRUCTION.width / 2;
-  const y = WORLD.ground - definition.height / 2;
   const previous = getCore(engine, side);
+  const targetColumn = column ?? Math.floor(CONSTRUCTION.columns / 2);
+  if (!Number.isInteger(targetColumn) || targetColumn < 0 || targetColumn >= CONSTRUCTION.columns)
+    return undefined;
+  const x =
+    column === undefined && previous
+      ? previous.position.x
+      : constructionPosition(side, targetColumn, 0).x;
+  const localX = side === "left" ? x : WORLD.width - x;
+  if (
+    localX - definition.width / 2 < CONSTRUCTION.x ||
+    localX + definition.width / 2 > CONSTRUCTION.x + CONSTRUCTION.width
+  )
+    return undefined;
+  const y = WORLD.ground - definition.height / 2;
   if (overlaps(engine, x, y, definition.width, definition.height, previous?.id)) return undefined;
   if (previous) removeBody(engine, previous);
   const tierHeight = definition.height / ZIGGURAT_TIER_WIDTHS.length;
@@ -155,13 +165,18 @@ export function applyConstructionCommand(
       const previous = getCore(engine, side);
       const previousMeta = previous ? bodyMeta.get(previous.id) : undefined;
       const previousCost = previousMeta?.ziggurat ? ZIGGURATS[previousMeta.ziggurat].cost : 0;
-      if (previousMeta?.ziggurat === command.ziggurat)
+      if (
+        previous &&
+        previousMeta?.ziggurat === command.ziggurat &&
+        (command.column === undefined ||
+          previous.position.x === constructionPosition(side, command.column, 0).x)
+      )
         return { accepted: true, event: "Этот зиккурат уже выбран" };
       const definition = ZIGGURATS[command.ziggurat];
       const available = player.buildGold + previousCost;
       if (available < definition.cost) return reject("Недостаточно строительного золота");
-      const body = placeZiggurat(engine, side, command.ziggurat);
-      if (!body) return reject("Для этого зиккурата нужно освободить место");
+      const body = placeZiggurat(engine, side, command);
+      if (!body) return reject("Для зиккурата нужно свободное место внутри своей зоны");
       player.buildGold = available - definition.cost;
       return { accepted: true, event: `${definition.name} зиккурат: ядро установлено` };
     }
@@ -200,11 +215,11 @@ export function applyConstructionCommand(
 
 export function buildTrainingFortress(context: ConstructionContext): void {
   applyConstructionCommand(context, { type: "core", ziggurat: "medium" });
-  for (const column of [0, 1, 7, 8]) {
+  for (const column of [5, 6, 12, 13]) {
     for (const row of [0, 1])
       applyConstructionCommand(context, { type: "place", block: "stone", column, row });
   }
-  for (const column of [9, 10])
+  for (const column of [14, 15])
     applyConstructionCommand(context, { type: "place", block: "wood", column, row: 0 });
   applyConstructionCommand(context, { type: "ready" });
 }

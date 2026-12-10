@@ -1,5 +1,6 @@
-import { CONSTRUCTION, WORLD } from "./config";
+import { CONSTRUCTION, WORLD, ZIGGURATS } from "./config";
 import { constructionPosition } from "./construction";
+import { traceZiggurat } from "./core-renderer";
 import type { BuildTool, Side } from "./types";
 
 export interface ConstructionPreview {
@@ -40,7 +41,14 @@ export function drawConstructionPreview(
   const point = constructionPosition(side, preview.column, preview.row);
   ctx.save();
   ctx.globalAlpha = 0.55;
-  if (preview.tool === "erase") {
+  if (typeof preview.tool === "object") {
+    const definition = ZIGGURATS[preview.tool.ziggurat];
+    ctx.translate(point.x, WORLD.ground - definition.height / 2);
+    ctx.fillStyle = "#e5b85c";
+    ctx.beginPath();
+    traceZiggurat(ctx, definition);
+    ctx.fill();
+  } else if (preview.tool === "erase") {
     ctx.strokeStyle = "#ce7665";
     ctx.lineWidth = 3;
     ctx.strokeRect(

@@ -13,7 +13,7 @@ export function updateConstructionUi(snapshot: GameSnapshot, side: Side, tool: B
   byId<HTMLCanvasElement>("battle").setAttribute(
     "aria-label",
     building
-      ? "Строительство крепости. Стрелки выбирают клетку, Enter ставит блок, Delete удаляет."
+      ? "Строительство крепости. Стрелки выбирают место, Enter размещает, Delete удаляет."
       : "Поле боя. Стрелки меняют угол и силу, Enter запускает снаряд.",
   );
   const help = document.querySelectorAll<HTMLElement>("#field-help span");
@@ -26,9 +26,11 @@ export function updateConstructionUi(snapshot: GameSnapshot, side: Side, tool: B
   byId("build-gold").textContent = player.buildGold.toString();
   byId("build-status").textContent = player.ready
     ? "Крепость готова. Ожидание соперника."
-    : core
-      ? "Добавьте блоки или начинайте осаду."
-      : "Выберите зиккурат для ядра и расставьте блоки на своей половине поля.";
+    : typeof tool === "object"
+      ? "Выберите место на своей сетке щелчком или стрелками и Enter."
+      : core
+        ? "Добавьте блоки или начинайте осаду."
+        : "Выберите размер зиккурата, затем укажите место на сетке.";
   const readyButton = document.querySelector<HTMLButtonElement>('[data-action="ready"]');
   if (readyButton) {
     readyButton.disabled = !core || player.ready;
@@ -37,7 +39,7 @@ export function updateConstructionUi(snapshot: GameSnapshot, side: Side, tool: B
   for (const id of ZIGGURAT_IDS) {
     const button = document.querySelector<HTMLButtonElement>(`[data-ziggurat="${id}"]`);
     if (!button) continue;
-    const selected = core?.ziggurat === id;
+    const selected = typeof tool === "object" && tool.ziggurat === id;
     button.classList.toggle("selected", selected);
     button.setAttribute("aria-pressed", String(selected));
     button.disabled = player.ready;

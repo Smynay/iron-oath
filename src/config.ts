@@ -1,12 +1,17 @@
-export const WORLD = { width: 1600, height: 760, ground: 654, roundSeconds: 600 } as const;
+export const WORLD = { width: 2280, height: 1100, ground: 994, roundSeconds: 600 } as const;
+export const CANNON_INSET = 912;
+export const STARTING_GOLD = 150;
+
+const buildColumns = 20;
+const buildCellWidth = 40;
 
 export const CONSTRUCTION = {
-  budget: 600,
+  budget: 800,
   x: 60,
-  width: 440,
-  columns: 11,
-  rows: 9,
-  cellWidth: 40,
+  width: buildColumns * buildCellWidth,
+  columns: buildColumns,
+  rows: 20,
+  cellWidth: buildCellWidth,
   cellHeight: 32,
 } as const;
 

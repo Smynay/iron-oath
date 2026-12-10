@@ -1,4 +1,4 @@
-import { WORLD } from "./config";
+import { CANNON_INSET, WORLD } from "./config";
 
 export function drawScenery(ctx: CanvasRenderingContext2D): void {
   const sky = ctx.createLinearGradient(0, 0, 0, WORLD.ground);
@@ -93,7 +93,7 @@ export function drawCannon(
   angle: number,
 ): void {
   const left = side === "left";
-  const x = left ? 432 : WORLD.width - 432;
+  const x = left ? CANNON_INSET : WORLD.width - CANNON_INSET;
   const y = WORLD.ground - 25;
   ctx.save();
   ctx.translate(x, y);

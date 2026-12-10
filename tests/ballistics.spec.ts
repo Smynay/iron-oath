@@ -16,7 +16,7 @@ test("a shot clears the empty ziggurat shoulder and hits the solid lower tier", 
       if (a.label === "projectile") struck = b;
       if (b.label === "projectile") struck = a;
     });
-    const core = placeZiggurat(engine, "right", size);
+    const core = placeZiggurat(engine, "right", { ziggurat: size });
     expect(core).toBeDefined();
     if (!core) continue;
 

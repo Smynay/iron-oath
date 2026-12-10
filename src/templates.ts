@@ -2,6 +2,7 @@ import {
   BLOCKS,
   BLOCK_IDS,
   CONSTRUCTION,
+  STARTING_GOLD,
   UPGRADES,
   UPGRADE_IDS,
   WEAPONS,
@@ -41,7 +42,7 @@ export function appTemplate(): string {
         <div class="build-summary">
           <div class="section-heading"><h2>Строительство крепости</h2><i class="ph ph-blueprint"></i></div>
           <div class="build-budget"><span>Осталось</span><strong id="build-gold">${CONSTRUCTION.budget}</strong><small>из ${CONSTRUCTION.budget} золота</small></div>
-          <p id="build-status">Выберите зиккурат для ядра и расставьте блоки на своей половине поля.</p>
+          <p id="build-status">Выберите размер зиккурата, затем укажите место на сетке.</p>
           <button class="primary-button ready-button" data-action="ready" disabled>Готов к осаде</button>
         </div>
         <div class="build-catalog">
@@ -92,7 +93,7 @@ export function appTemplate(): string {
 
         <div class="forge-panel">
           <div class="section-heading"><h2>Королевская казна</h2><i class="ph ph-vault"></i></div>
-          <div class="gold-count"><i class="ph ph-coin"></i><strong id="gold">90</strong><span id="income">+3 / сек</span></div>
+          <div class="gold-count"><i class="ph ph-coin"></i><strong id="gold">${STARTING_GOLD}</strong><span id="income">+3 / сек</span></div>
           <button class="forge-button" data-action="click"><span>ДОБЫТЬ ЗОЛОТО</span><strong id="click-gain">+2</strong><kbd>SPACE</kbd></button>
           <div class="forge-stats"><span><i class="ph ph-mouse"></i><b id="clicks">0</b> добыч</span><span><i class="ph ph-crosshair"></i><b id="shots">0</b> залпов</span></div>
         </div>
@@ -170,7 +171,7 @@ export function appTemplate(): string {
       <section class="help-panel" role="dialog" aria-modal="true" aria-labelledby="help-title">
         <button class="icon-button close-button" data-action="close-help" aria-label="Закрыть справку"><i class="ph ph-x"></i></button>
         <h2 id="help-title">Как вести осаду</h2>
-        <p>Перед боем выберите зиккурат и потратьте до 600 золота на крепость. Дерево дешевле за 1 HP, железо позволяет разместить больше прочности на одной клетке. В P2P раунд начинается после готовности обоих игроков.</p>
+        <p>Перед боем выберите размер зиккурата и поставьте его на своей сетке. До начала осады его можно переместить. На крепость даётся ${CONSTRUCTION.budget} золота. Дерево дешевле за 1 HP, железо позволяет разместить больше прочности на одной клетке. В P2P раунд начинается после готовности обоих игроков.</p>
         <p>Разрушьте центральное ядро вражеского замка. Если время истечёт, победит замок с более прочным ядром.</p>
         <div class="help-grid"><div><h3>Экономика</h3><p>Нажимайте Space или кнопку добычи. Вкладывайтесь в шахты, чтобы получать золото даже во время прицеливания.</p></div><div><h3>Тактика</h3><p>Камни пробивают точечно, огонь бьёт по площади, веер разрушает стены, таран эффективен по нижним ярусам.</p></div></div>
         <div class="key-list"><span><kbd>1–3</kbd> материал при строительстве</span><span><kbd>Delete</kbd> убрать блок при строительстве</span><span><kbd>1–4</kbd> выбрать оружие</span><span><kbd>↑ ↓</kbd> изменить угол</span><span><kbd>← →</kbd> изменить силу</span><span><kbd>Enter</kbd> выстрелить</span><span><kbd>Space</kbd> добыть золото</span><span><kbd>Esc</kbd> закрыть окно</span></div>

@@ -1,5 +1,5 @@
 import Matter from "matter-js";
-import { WEAPONS, WORLD } from "./config";
+import { CANNON_INSET, WEAPONS, WORLD } from "./config";
 import type { BlockId, WeaponId, ZigguratId } from "./config";
 import type { BodyKind, BodySnapshot, Side } from "./types";
 
@@ -88,7 +88,7 @@ function createProjectile(
   offset: number,
 ): Matter.Body {
   const direction = side === "left" ? 1 : -1;
-  const originX = side === "left" ? 432 : WORLD.width - 432;
+  const originX = side === "left" ? CANNON_INSET : WORLD.width - CANNON_INSET;
   const originY = WORLD.ground - 66;
   const radians = ((angle + offset) * Math.PI) / 180;
   const actualRadius = weapon === "ram" ? 22 : radius;

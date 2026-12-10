@@ -1,4 +1,4 @@
-import { WEAPON_IDS, WORLD } from "./config";
+import { CANNON_INSET, WEAPON_IDS, WORLD } from "./config";
 import type { WeaponId } from "./config";
 import type { GameCommand, Side } from "./types";
 
@@ -32,7 +32,7 @@ export function aimFromPointer(
   event: PointerEvent,
 ): { angle: number; power: number } {
   const { x, y } = pointerToWorld(canvas, event);
-  const cannonX = side === "left" ? 432 : WORLD.width - 432;
+  const cannonX = side === "left" ? CANNON_INSET : WORLD.width - CANNON_INSET;
   const cannonY = WORLD.ground - 66;
   const forward = side === "left" ? x - cannonX : cannonX - x;
   return {

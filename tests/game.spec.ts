@@ -1,11 +1,35 @@
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
+import { CONSTRUCTION, WORLD } from "../src/config";
+
+async function clickBuildCell(page: Page, column: number, row = 0): Promise<void> {
+  const canvas = page.locator("#battle");
+  await canvas.scrollIntoViewIfNeeded();
+  const size = await canvas.boundingBox();
+  if (!size) throw new Error("Battlefield is hidden");
+  const scale = Math.min(size.width / WORLD.width, size.height / WORLD.height);
+  await canvas.click({
+    position: {
+      x:
+        (size.width - WORLD.width * scale) / 2 +
+        (CONSTRUCTION.x + (column + 0.5) * CONSTRUCTION.cellWidth) * scale,
+      y:
+        (size.height - WORLD.height * scale) / 2 +
+        (WORLD.ground - (row + 0.5) * CONSTRUCTION.cellHeight) * scale,
+    },
+  });
+}
+
+async function placeSmallCore(page: Page): Promise<void> {
+  await page.locator('[data-ziggurat="small"]').click();
+  await page.keyboard.press("Enter");
+}
 
 async function startTraining(page: Page): Promise<void> {
   await page.goto("/");
   await page.getByRole("button", { name: /Начать тренировку/ }).click();
   await expect(page.locator("#menu")).toBeHidden();
-  await page.locator('[data-ziggurat="small"]').click();
+  await placeSmallCore(page);
   await page.locator('[data-action="ready"]').click();
   await expect(page.locator("#build-deck")).toBeHidden();
   await expect(page.locator("#battle")).toBeFocused();
@@ -46,21 +70,34 @@ test("construction palette spends and refunds the budget before starting the rou
 }) => {
   await page.goto("/");
   await page.getByRole("button", { name: /Начать тренировку/ }).click();
+  await page.locator('[data-block="wood"]').click();
+  await clickBuildCell(page, 19, 20);
+  await expect(page.locator("#build-gold")).toHaveText("800");
+  await clickBuildCell(page, 20, 19);
+  await expect(page.locator("#build-gold")).toHaveText("800");
+  await clickBuildCell(page, 19, 19);
+  await expect(page.locator("#build-gold")).toHaveText("784");
+  await page.keyboard.press("Delete");
+  await expect(page.locator("#build-gold")).toHaveText("800");
+
   await page.locator('[data-ziggurat="large"]').click();
-  await expect(page.locator("#build-gold")).toHaveText("300");
+  await expect(page.locator("#build-gold")).toHaveText("800");
+  await clickBuildCell(page, 5);
+  await expect(page.locator("#build-gold")).toHaveText("500");
   await expect(page.locator("#left-hp")).toHaveText("900 / 900");
 
-  await page.locator("#battle").focus();
+  await clickBuildCell(page, 8);
+  await expect(page.locator("#build-gold")).toHaveText("500");
   await page.keyboard.press("1");
-  for (let move = 0; move < 3; move += 1) await page.keyboard.press("ArrowRight");
-  await page.keyboard.press("Enter");
-  await expect(page.locator("#build-gold")).toHaveText("284");
+  await clickBuildCell(page, 5);
+  await expect(page.locator("#build-gold")).toHaveText("484");
   await page.keyboard.press("Delete");
-  await expect(page.locator("#build-gold")).toHaveText("300");
+  await expect(page.locator("#build-gold")).toHaveText("500");
 
   await page.locator('[data-ziggurat="small"]').focus();
   await page.keyboard.press("Enter");
-  await expect(page.locator("#build-gold")).toHaveText("510");
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#build-gold")).toHaveText("710");
   await page.locator('[data-action="ready"]').click();
   await expect(page.locator("#build-deck")).toBeHidden();
   await expect(page.locator("#command-deck")).toBeVisible();
@@ -100,7 +137,7 @@ test("a green roulette bet spins to zero and pays out", async ({ page }) => {
 
   await page.locator('[data-roulette="green"]').click();
 
-  await expect(page.locator("#gold")).toHaveText("440");
+  await expect(page.locator("#gold")).toHaveText("500");
   await expect(page.locator("#roulette-result")).toHaveText(
     "Выпало 0 (зелёное) — выигрыш 360 золота",
     { timeout: 8_000 },
@@ -163,8 +200,11 @@ test("guest commands reach the host over a real WebRTC data channel", async ({ c
   const host = await context.newPage();
   const guest = await context.newPage();
   await connectPeers(host, guest);
-  await host.locator('[data-ziggurat="small"]').click();
+  await placeSmallCore(host);
   await guest.locator('[data-ziggurat="small"]').click();
+  await guest.keyboard.press("ArrowLeft");
+  await guest.keyboard.press("Enter");
+  await expect(host.locator("#right-hp")).toHaveText("360 / 360");
   await host.locator('[data-action="ready"]').click();
   await guest.locator('[data-action="ready"]').click();
   await expect(host.locator("#build-deck")).toBeHidden();
@@ -188,7 +228,7 @@ test("P2P disconnect during construction offers a visible return to menu", async
   const host = await context.newPage();
   const guest = await context.newPage();
   await connectPeers(host, guest);
-  await host.locator('[data-ziggurat="small"]').click();
+  await placeSmallCore(host);
   await host.locator('[data-action="ready"]').click();
   await expect(host.locator("#build-status")).toHaveText("Крепость готова. Ожидание соперника.");
 

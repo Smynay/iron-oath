@@ -6,7 +6,7 @@ import type { RouletteColor } from "./roulette";
 export type Side = "left" | "right";
 export type Phase = "menu" | "building" | "playing" | "finished";
 export type BodyKind = "brick" | "core" | "projectile" | "ram";
-export type BuildTool = BlockId | "erase";
+export type BuildTool = BlockId | "erase" | { ziggurat: ZigguratId };
 
 export interface PlayerState {
   gold: number;
@@ -64,7 +64,7 @@ export type GameCommand =
   | { type: "roulette"; color: RouletteColor; stake: number }
   | { type: "place"; block: BlockId; column: number; row: number }
   | { type: "remove"; bodyId: number }
-  | { type: "core"; ziggurat: ZigguratId }
+  | { type: "core"; ziggurat: ZigguratId; column?: number | undefined }
   | { type: "ready" }
   | { type: "restart" };
 
@@ -100,7 +100,16 @@ export const commandSchema = z.discriminatedUnion("type", [
       .max(CONSTRUCTION.rows - 1),
   }),
   z.object({ type: z.literal("remove"), bodyId: z.number().int().positive() }),
-  z.object({ type: z.literal("core"), ziggurat: z.enum(ZIGGURAT_IDS) }),
+  z.object({
+    type: z.literal("core"),
+    ziggurat: z.enum(ZIGGURAT_IDS),
+    column: z
+      .number()
+      .int()
+      .min(0)
+      .max(CONSTRUCTION.columns - 1)
+      .optional(),
+  }),
   z.object({ type: z.literal("ready") }),
   z.object({ type: z.literal("restart") }),
 ]);
