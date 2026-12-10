@@ -62,7 +62,14 @@ export function createPhysicsWorld(
     Matter.Bodies.rectangle(WORLD.width / 2, -100, WORLD.width + 400, 200, boundaryOptions),
   ]);
   Matter.Events.on(engine, "collisionStart", ({ pairs }) => {
-    for (const pair of pairs) onCollision(pair.bodyA, pair.bodyB);
+    const handled = new Set<string>();
+    for (const { collision } of pairs) {
+      const { parentA, parentB } = collision;
+      const key = `${Math.min(parentA.id, parentB.id)}:${Math.max(parentA.id, parentB.id)}`;
+      if (handled.has(key)) continue;
+      handled.add(key);
+      onCollision(parentA, parentB);
+    }
   });
   return engine;
 }

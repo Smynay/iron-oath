@@ -107,7 +107,7 @@ export class Game {
         body.position.x - projectile.position.x,
         body.position.y - projectile.position.y,
       );
-      if (distance > blastRadius) continue;
+      if (body !== other && distance > blastRadius) continue;
       const falloff = Math.max(0.42, 1 - distance / (blastRadius * 1.35));
       const armor = 1 - Math.min(0.42, this.players[target.side].armorLevel * 0.07);
       target.hp -= damage * falloff * armor;
