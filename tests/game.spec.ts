@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { CONSTRUCTION, WORLD } from "../src/config";
 
-async function clickGroundColumn(page: Page, column: number): Promise<void> {
+async function clickBuildCell(page: Page, column: number, row = 0): Promise<void> {
   const canvas = page.locator("#battle");
   await canvas.scrollIntoViewIfNeeded();
   const size = await canvas.boundingBox();
@@ -13,7 +13,9 @@ async function clickGroundColumn(page: Page, column: number): Promise<void> {
       x:
         (size.width - WORLD.width * scale) / 2 +
         (CONSTRUCTION.x + (column + 0.5) * CONSTRUCTION.cellWidth) * scale,
-      y: (size.height - WORLD.height * scale) / 2 + (WORLD.ground - 16) * scale,
+      y:
+        (size.height - WORLD.height * scale) / 2 +
+        (WORLD.ground - (row + 0.5) * CONSTRUCTION.cellHeight) * scale,
     },
   });
 }
@@ -68,16 +70,24 @@ test("construction palette spends and refunds the budget before starting the rou
 }) => {
   await page.goto("/");
   await page.getByRole("button", { name: /Начать тренировку/ }).click();
+  await page.locator('[data-block="wood"]').click();
+  await clickBuildCell(page, 1, 20);
+  await expect(page.locator("#build-gold")).toHaveText("800");
+  await clickBuildCell(page, 1, 19);
+  await expect(page.locator("#build-gold")).toHaveText("784");
+  await page.keyboard.press("Delete");
+  await expect(page.locator("#build-gold")).toHaveText("800");
+
   await page.locator('[data-ziggurat="large"]').click();
   await expect(page.locator("#build-gold")).toHaveText("800");
-  await clickGroundColumn(page, 5);
+  await clickBuildCell(page, 5);
   await expect(page.locator("#build-gold")).toHaveText("500");
   await expect(page.locator("#left-hp")).toHaveText("900 / 900");
 
-  await clickGroundColumn(page, 8);
+  await clickBuildCell(page, 8);
   await expect(page.locator("#build-gold")).toHaveText("500");
   await page.keyboard.press("1");
-  await clickGroundColumn(page, 5);
+  await clickBuildCell(page, 5);
   await expect(page.locator("#build-gold")).toHaveText("484");
   await page.keyboard.press("Delete");
   await expect(page.locator("#build-gold")).toHaveText("500");

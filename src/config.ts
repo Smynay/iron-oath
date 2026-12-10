@@ -1,5 +1,5 @@
-export const WORLD = { width: 1800, height: 900, ground: 794, roundSeconds: 600 } as const;
-export const CANNON_INSET = 632;
+export const WORLD = { width: 2000, height: 1100, ground: 994, roundSeconds: 600 } as const;
+export const CANNON_INSET = 832;
 export const STARTING_GOLD = 150;
 
 export const CONSTRUCTION = {
@@ -7,7 +7,7 @@ export const CONSTRUCTION = {
   x: 60,
   width: 440,
   columns: 11,
-  rows: 11,
+  rows: 20,
   cellWidth: 40,
   cellHeight: 32,
 } as const;
